@@ -20,3 +20,16 @@ enable_testing()
 add_test(NAME network-check COMMAND unshare -Ur python3
     ${CMAKE_CURRENT_SOURCE_DIR}/../tests/network_check.py $<TARGET_FILE:link-probe> -v)
 set_tests_properties(network-check PROPERTIES LABELS linux TIMEOUT 50)
+
+find_package(Threads REQUIRED)
+add_library(uplink_traffic src/traffic/trial.cpp src/measurement/alarms.cpp)
+target_link_libraries(uplink_traffic PUBLIC uplink_network Threads::Threads)
+add_executable(uplink-trial apps/trial.cpp)
+target_link_libraries(uplink-trial PRIVATE uplink_traffic)
+
+add_executable(measurement-test tests/measurement_test.cpp)
+target_link_libraries(measurement-test PRIVATE uplink_traffic)
+add_test(NAME measurement-test COMMAND measurement-test)
+add_test(NAME traffic-check COMMAND unshare -Ur python3
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tests/traffic_check.py $<TARGET_FILE:uplink-trial> -v)
+set_tests_properties(traffic-check PROPERTIES LABELS linux TIMEOUT 80 RUN_SERIAL TRUE)

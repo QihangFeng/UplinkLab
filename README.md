@@ -6,6 +6,14 @@ A Linux lab for comparing queueing and bandwidth policies under changing uplink 
 
 Run the following in a Linux shell at the repository root. On Ubuntu the dependencies are a C++20 compiler, CMake 3.20+, Make, Python 3, iproute2, ethtool, procps, util-linux and iperf3. The kernel needs user and network namespaces, veth, HTB, NetEm, pfifo, PRIO, DRR and the u32 classifier.
 
+If using a locally extracted Ubuntu toolchain, set these paths in the current shell first. Adjust the prefix to match the installation.
+
+```sh
+tools=/mnt/d/DevTools/UplinkLab-WSL/usr
+export PATH="$PATH:$tools/bin"
+export LD_LIBRARY_PATH="$tools/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+```
+
 ```sh
 cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 4
@@ -13,6 +21,30 @@ ctest --test-dir build --output-on-failure
 ```
 
 The network tests use `unshare -Ur` to obtain capabilities inside a private user namespace. No sudo or host routing changes are needed. If namespace creation is blocked, use a Linux environment that supports unprivileged user namespaces. A failed setup exits before changing any host interface.
+
+The built `uplink-trial` executable needs no CMake or iperf3 environment. For measurements, use a fresh shell without the temporary tool paths. Loading libraries from a mounted Windows drive can add latency to each `tc` invocation. Inspect the request and acknowledgment timestamps in the events file.
+
+## Run an upload with alarms
+
+The C++20 trial sends a four-byte UDP sequence number every 20 ms alongside a backlogged TCP CUBIC connection. Each run uses the same 12 → 4 → 12 Mbit/s profile. This example runs each policy once, with four seconds per stage.
+
+```sh
+mkdir -p runs
+out=$(mktemp -d runs/trial-XXXXXX)
+for q in fifo prio drr; do
+  unshare -Ur build/uplink-trial --queue "$q" --seconds 4 \
+    > "$out/$q.json" 2> "$out/$q.events" || break
+done
+echo "$out"
+```
+
+Each JSON file contains the configuration, per-second TCP payload bytes, aggregate metrics and the timestamps for every alarm. Events record the two rate changes. Check the exit status and events before using a result. One run per policy can expose issues but cannot establish a reliable ranking.
+
+- **Alarm delivery** uses a shared monotonic clock on one host. Delay includes endpoint scheduling. An alarm counts as on time if it arrives within 100 ms. Missing arrivals after the one-second drain period are null and count as misses.
+- **P99 delay** uses the nearest rank among delivered alarms. Jitter is the mean absolute change in delay between successive delivered alarms in send order. Undefined statistics are null.
+- **TCP goodput** counts application bytes read during the three stages, excluding connection setup and the drain period. TCP timings and packet losses may vary between runs.
+
+To check the metric calculations without Linux network privileges, run `ctest --test-dir build -LE linux --output-on-failure` after building. The full suite also checks the recorded alarm and throughput summaries against the raw samples for all three policies.
 
 ## Check the network independently
 
