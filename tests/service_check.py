@@ -138,13 +138,19 @@ class Service(unittest.TestCase):
             a.send_signal(signal.SIGCONT)
         wait_for(lambda: state()["history"][0].get("rejected_at"))
         self.assertEqual([h["outcome"] for h in state()["history"]], ["expired", "accepted"])
-        endpoint = f"/work/{state()['id']}/result"
+        snapshot = state()
+        endpoint = f"/work/{snapshot['id']}/result"
         body = dict(worker="b", attempt=2, evidence=dict(sorted(accepted["evidence"].items())))
         receipt = call(second, endpoint, body)
         self.assertEqual(receipt["receipt"], accepted["receipt"])
         body["evidence"]["events"] += "changed"
         call(second, endpoint, body, expected=409)
         self.assertEqual(call(second, path + "/results"), [accepted])
+        if target := os.environ.get("UPLINK_CAPTURE_TAKEOVER"):
+            # Keep the first rejection timestamp, before the conflicting retry.
+            snapshot["accepted"] = accepted["accepted"]
+            snapshot["result_count"] = 1
+            Path(target).write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
 
     def test_host_limit(self):
         first, _ = self.service()

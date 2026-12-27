@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "0d2f5d3f-c805-42ce-a274-8c7f58bf2817",
+  "owner": "b",
+  "state": "completed",
+  "trial": {
+    "policy": "fifo",
+    "window": "drop",
+    "repetition": 1
+  },
+  "attempt": 2,
+  "history": [
+    {
+      "ended": "2026-12-27T14:11:20.498173-07:00",
+      "trial": "0d2f5d3f-c805-42ce-a274-8c7f58bf2817",
+      "number": 1,
+      "worker": "a",
+      "outcome": "expired",
+      "started": "2026-12-27T14:11:17.376872-07:00",
+      "rejected_at": "2026-12-27T14:11:25.239209-07:00"
+    },
+    {
+      "ended": "2026-12-27T14:11:25.061045-07:00",
+      "trial": "0d2f5d3f-c805-42ce-a274-8c7f58bf2817",
+      "number": 2,
+      "worker": "b",
+      "outcome": "accepted",
+      "started": "2026-12-27T14:11:20.499459-07:00",
+      "rejected_at": null
+    }
+  ],
+  "deadline": null,
+  "accepted": "2026-12-27T14:11:25.05908-07:00",
+  "result_count": 1
+}
