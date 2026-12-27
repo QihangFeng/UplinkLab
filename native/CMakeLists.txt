@@ -38,6 +38,32 @@ target_link_libraries(uplink-trial PRIVATE uplink_traffic)
 add_executable(measurement-test tests/measurement_test.cpp)
 target_link_libraries(measurement-test PRIVATE uplink_traffic)
 add_test(NAME measurement-test COMMAND measurement-test)
+add_executable(allocation-test tests/allocation_test.cpp)
+target_include_directories(allocation-test PRIVATE src)
+add_test(NAME allocation-test COMMAND allocation-test)
+
+option(UPLINK_GATEWAYS "Build the shared uplink trial and gRPC controller" OFF)
+if(UPLINK_GATEWAYS)
+    find_package(nlohmann_json REQUIRED)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GRPC REQUIRED IMPORTED_TARGET grpc++ protobuf)
+    find_program(PROTOC protoc REQUIRED)
+    find_program(GRPC_PLUGIN grpc_cpp_plugin REQUIRED)
+    set(PROTO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../contracts/proto)
+    add_custom_command(
+        OUTPUT gateway.pb.cc gateway.pb.h gateway.grpc.pb.cc gateway.grpc.pb.h
+        COMMAND ${PROTOC} -I ${PROTO_ROOT} --cpp_out=. --grpc_out=.
+                --plugin=protoc-gen-grpc=${GRPC_PLUGIN} ${PROTO_ROOT}/gateway.proto
+        DEPENDS ${PROTO_ROOT}/gateway.proto VERBATIM)
+    add_library(gateway_rpc gateway.pb.cc gateway.grpc.pb.cc)
+    target_include_directories(gateway_rpc PUBLIC ${CMAKE_CURRENT_BINARY_DIR} src)
+    target_link_libraries(gateway_rpc PUBLIC PkgConfig::GRPC)
+    add_executable(uplink-controller apps/controller.cpp)
+    target_link_libraries(uplink-controller PRIVATE gateway_rpc)
+    add_executable(uplink-shared apps/shared.cpp)
+    target_link_libraries(uplink-shared PRIVATE uplink_traffic gateway_rpc nlohmann_json::nlohmann_json)
+    add_dependencies(uplink-shared uplink-controller)
+endif()
 add_test(NAME traffic-check COMMAND unshare -Ur python3
     ${CMAKE_CURRENT_SOURCE_DIR}/../tests/traffic_check.py $<TARGET_FILE:uplink-trial> -v)
 set_tests_properties(traffic-check PROPERTIES LABELS linux TIMEOUT 80 RUN_SERIAL TRUE)

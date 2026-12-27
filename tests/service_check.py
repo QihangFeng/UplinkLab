@@ -156,6 +156,29 @@ class Service(unittest.TestCase):
         one, two = call(first, path)["trials"]
         self.assertLessEqual(one["history"][0]["ended"], two["history"][0]["started"])
 
+    @unittest.skipUnless(Path("build/uplink-shared").exists(), "requires UPLINK_GATEWAYS")
+    def test_shared_uplink(self):
+        url, _ = self.service()
+        definition = yaml.safe_load(subprocess.check_output(
+            ["python3", "-m", "experiments", "export", "experiments/scenarios/shared.yaml"]))
+        definition["allocation_policies"] = ["weighted_demand"]
+        definition["controller_fault"] = "restart_and_delay"
+        experiment = call(url, "/experiments", yaml.safe_dump(definition), "shared")
+        path = "/experiments/" + experiment["id"]
+        self.worker(url, "gateway-worker")
+        result, = wait_for(lambda: call(url, path + "/results"), 85)
+        self.assertEqual([g["sent"] for g in result["metrics"]["gateways"]], [600, 600])
+        raw = json.loads(result["evidence"]["raw"])
+        for gateway in raw["gateways"]:
+            changes = gateway["decisions"]
+            self.assertTrue(any(d["installed_kbit"] == 1000 and d["kind"] == "fallback" for d in changes))
+            self.assertEqual(changes[-1]["generation"], 2)
+            stale = next(d for d in changes if d["kind"] == "rejected")
+            self.assertLess(stale["rejected_version"], stale["version"])
+            self.assertGreater(stale["rejected_kbit"], stale["installed_kbit"])
+            self.assertGreater(stale["rejected_expiry_us"], stale["us"])
+        self.assertGreater(result["metrics"]["above_ms"], 0)
+
     def test_restart(self):
         url, server = self.service()
         call(url, "/experiments", "invalid: true", "bad", expected=400)

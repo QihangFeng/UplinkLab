@@ -8,6 +8,29 @@ cmake --build build --parallel 4
 mvn -f backend/pom.xml package
 ```
 
+### Portable WSL toolchain on this laptop
+
+For the locally extracted Ubuntu packages, use the following shell settings before building all components. They last for the current shell only. The Maven cache and toolchain are under `D:\DevTools\UplinkLab-WSL`. Keep the library path active for the shared-uplink executable.
+
+```sh
+dev=/mnt/d/DevTools/UplinkLab-WSL
+tools="$dev/usr"
+export JAVA_HOME="$dev/jdk21"
+export PATH="$JAVA_HOME/bin:$dev/apache-maven-3.9.11/bin:$tools/lib/postgresql/18/bin:$tools/bin:$PATH"
+export MAVEN_OPTS="-Dmaven.repo.local=$dev/m2"
+export LD_LIBRARY_PATH="$tools/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LIBRARY_PATH="$tools/lib/x86_64-linux-gnu"
+export CPLUS_INCLUDE_PATH="$tools/include:$tools/include/x86_64-linux-gnu"
+export PKG_CONFIG_PATH="$tools/lib/x86_64-linux-gnu/pkgconfig"
+export PKG_CONFIG_SYSROOT_DIR="$dev"
+cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DUPLINK_WORKER=ON -DUPLINK_GATEWAYS=ON \
+  -DCMAKE_PREFIX_PATH="$tools" -DCURL_LIBRARY=/usr/lib/x86_64-linux-gnu/libcurl.so.4
+cmake --build build --parallel 4
+mvn -f backend/pom.xml package
+```
+
+## Start the service
+
 Set `UPLINK_DB` to a JDBC URL such as `jdbc:postgresql://127.0.0.1:5432/uplinklab`. Set `UPLINK_USER` and `UPLINK_PASSWORD` for a dedicated database where that user can create tables. Spring creates missing tables on startup. Start the service and worker in separate terminals.
 
 ```sh

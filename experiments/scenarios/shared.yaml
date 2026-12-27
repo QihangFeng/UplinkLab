@@ -1,0 +1,12 @@
+schema_version: 1
+scenario: shared_uplink
+gateways: 2
+workload: demand_shift_v1
+link_profile: ../profiles/shared.yaml
+windows: [shift]
+queue_policy: prio
+allocation_policies: [fixed_caps, equal_shares, weighted_demand]
+controller_fault: restart
+repetitions: 1
+seed: 42
+alarm_deadline_ms: 100

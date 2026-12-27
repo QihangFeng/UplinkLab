@@ -5,7 +5,8 @@ import json
 import re
 from statistics import mean
 
-from .definition import POLICIES, duration, resolve, schedule
+from .definition import POLICIES, duration, policies, resolve, schedule
+from .shared import analyze_shared
 
 
 def checked(path, expected):
@@ -65,6 +66,8 @@ def analyze(config, trial, raw, events):
     check_events(events, window)
     data = json.loads(raw)
     policy = trial["policy"]
+    if config["scenario"] == "shared_uplink":
+        return analyze_shared(config, policy, window, data, events, measure)
     deadline = config["alarm_deadline_ms"] * 1000
     expected = dict(schema_version=1, queue=policy, deadline_us=deadline, alarm_interval_ms=20,
                     stage_seconds=window["stage_seconds"], delay_ms=config["delay_ms"],
@@ -94,24 +97,45 @@ def report(folder):
         except (ValueError, TypeError, KeyError, IndexError) as exc:
             rejected.setdefault(block, []).append(f"[trial {i}]({i}.events) {exc}")
 
+    shared = config["scenario"] == "shared_uplink"
+    unit = "one gateway within a trial" if shared else "one trial"
     lines = ["# UplinkLab comparison", "",
              f"Profile `{config['link_profile']['id']}` · deadline {config['alarm_deadline_ms']} ms · "
              f"{len(rows) - len(rejected)}/{len(rows)} complete matched blocks", "",
              "Only complete blocks enter the table. Lost alarms count as misses. "
-             "P99 and jitter use delivered alarms. Each row is one trial.", "",
+             f"P99 and jitter use delivered alarms. Each row is {unit}.", "",
              "| Window | Repeat | Policy | Sent | Lost | On time % | P99 ms | Jitter ms | TCP Mbit/s |",
              "|---|---:|---|---:|---:|---:|---:|---:|---:|"]
     def fmt(value):
         return "—" if value is None else f"{value:.3f}"
 
+    coordination = []
     for (window, rep), group in rows.items():
         if (window, rep) in rejected:
             continue
-        for policy in config["queue_policies"]:
-            m = group[policy]
-            lines.append(f"| {window} | {rep} | {policy} | {m['sent']} | {m['lost']} | "
-                         f"{100*m['on_time']/m['sent']:.2f} | {fmt(m['p99'])} | "
-                         f"{fmt(m['jitter'])} | {fmt(m['goodput'])} |")
+        for policy in policies(config):
+            result = group[policy]
+            for i, m in enumerate(result["gateways"] if shared else [result]):
+                label = policy
+                if shared:
+                    label += " / " + "AB"[i]
+                lines.append(f"| {window} | {rep} | {label} | {m['sent']} | {m['lost']} | "
+                             f"{100*m['on_time']/m['sent']:.2f} | {fmt(m['p99'])} | "
+                             f"{fmt(m['jitter'])} | {fmt(m['goodput'])} |")
+            if shared:
+                a, b = result["gateways"]
+                coordination.append(f"| {window} | {rep} | {policy} | "
+                                    f"{a['early_mbit_s'] + b['early_mbit_s']:.3f} | "
+                                    f"{a['fallback_ms']:.1f} / {b['fallback_ms']:.1f} | "
+                                    f"{result['above_ms']:.1f} | {result['peak_kbit']} | "
+                                    f"{result['unused_kbit']:.0f} |")
+    if coordination:
+        lines.extend(["", "## Shared uplink", "",
+                      "Early TCP covers the first three seconds before demand shifts. "
+                      "Excess and unused budget compare installed ceilings with the provider rate.", "",
+                      "| Window | Repeat | Policy | Early TCP Mbit/s | Fallback A/B ms | "
+                      "Above budget ms | Peak excess kbit/s | Mean unused kbit/s |",
+                      "|---|---:|---|---:|---:|---:|---:|---:|", *coordination])
     if rejected:
         lines.extend(["", "## Excluded blocks", ""])
         for (window, rep), reasons in rejected.items():

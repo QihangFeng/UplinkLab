@@ -1,0 +1,7 @@
+id: shared_drop_v1
+source: UplinkLab synthetic provider bottleneck with a 2000 kbit/s guaranteed floor
+windows:
+  shift:
+    start_s: 0
+    stage_seconds: 4
+    rates_kbit_s: [12000, 8000, 12000]

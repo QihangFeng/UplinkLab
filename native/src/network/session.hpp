@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,12 +21,13 @@ inline constexpr int alarm_port = 45000;
 // before creating threads. Already opened sockets stay in their original netns.
 class Session {
 public:
-    enum Node { sender, router, receiver };
-    explicit Session(const Link& link, int initial_kbit);
+    enum Node { sender, router, receiver, sender_b, gateway_a, gateway_b };
+    explicit Session(const Link& link, int initial_kbit, int gateway_kbit = 0);
     ~Session();
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
     void enter(Node node) const;
+    void set_gateway_rate(int gateway, int kbit) const;
     void set_rate(int kbit) const;
 
 private:
@@ -34,7 +36,7 @@ private:
         ~Namespace();
         int fd;
     };
-    Namespace nodes_[3];
+    std::unique_ptr<Namespace[]> nodes_;
 };
 
 void run_command(std::vector<std::string> args);

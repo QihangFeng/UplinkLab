@@ -13,7 +13,7 @@ from .report import analyze
 def plan(raw):
     config = resolve(raw)
     windows = config["link_profile"]["windows"]
-    trials = [dict(trial=t, seconds=duration(windows[t["window"]]), args=arguments(config, t))
+    trials = [dict(trial=t, scenario=config["scenario"], seconds=duration(windows[t["window"]]), args=arguments(config, t))
               for t in schedule(config)]
     return {"definition": config, "trials": trials}
 

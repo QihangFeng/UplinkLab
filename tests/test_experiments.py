@@ -11,6 +11,7 @@ import yaml
 
 from experiments.__main__ import run
 from experiments.definition import resolve, schedule
+from experiments.shared import budget
 from experiments.report import check_events, load_run, measure, report
 
 
@@ -51,6 +52,25 @@ class Experiments(unittest.TestCase):
         alarms[2]["sent_us"] += 20000
         with self.assertRaisesRegex(ValueError, "slot"):
             measure(data, 1, 100000)
+
+    def test_installed_limits_and_generation(self):
+        def grant(t, rate):
+            return dict(kind="grant", generation=1, version=1, installed_kbit=rate, applied_us=t)
+        a, b = grant(1100000, 4000), grant(1250000, 4000)
+        data = dict(policy="equal_shares", initial_kbit=6000, rates_kbit_s=[12000, 8000],
+                    gateways=[dict(decisions=[a]), dict(decisions=[b])])
+        events = b"rate_mbit=8 scheduled_s=1 requested_us=1000000 applied_us=1000000"
+        self.assertEqual(budget(data, events, 2), dict(above_ms=250, peak_kbit=4000, unused_kbit=0))
+        data["gateways"][0]["decisions"].append(a)
+        with self.assertRaisesRegex(ValueError, "order"):
+            budget(data, events, 2)
+
+    def test_shared_floor(self):
+        path = Path("experiments/scenarios/shared.yaml")
+        config = resolve(path.read_bytes(), path.parent)
+        config["link_profile"]["windows"]["shift"]["rates_kbit_s"][1] = 1999
+        with self.assertRaisesRegex(ValueError, "floor"):
+            resolve(yaml.safe_dump(config).encode())
 
     def test_late_change(self):
         window = {"stage_seconds": 1, "rates_kbit_s": [2000, 1234]}

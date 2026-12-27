@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package uplink.control;
+
+service Controller {
+  rpc Coordinate(stream Report) returns (stream Grant);
+}
+
+// All times use the same host's monotonic clock. Each report acknowledges
+// the last installed grant and includes the current emulated provider rate.
+message Report {
+  string trial = 1;
+  uint32 gateway = 2;
+  uint64 sequence = 3;
+  int64 sampled_us = 4;
+  int32 capacity_kbit = 5;
+  int32 demand_kbit = 6;
+  int32 installed_kbit = 7;
+  uint64 generation = 8;
+  uint64 version = 9;
+  int64 applied_us = 10;
+  int64 expires_us = 11;
+  int64 backlog_bytes = 12;
+  uint64 delivered_bytes = 13;
+  string error = 14;
+}
+
+message Grant {
+  string trial = 1;
+  uint32 gateway = 2;
+  uint64 generation = 3;
+  uint64 version = 4;
+  int32 rate_kbit = 5;
+  int64 expires_us = 6;
+  bool shortfall = 7;
+}

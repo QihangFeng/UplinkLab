@@ -12,6 +12,18 @@ POLICIES = {
     "drr": {"version": 1, "kind": "drr", "limits_packets": [50, 50], "alarm_port": 45000,
             "quantum_bytes": 1500},
 }
+ALLOCATIONS = {
+    "fixed_caps": {"version": 1, "caps_kbit": [6000, 6000]},
+    "equal_shares": {"version": 1, "fallback_kbit": 1000},
+    "weighted_demand": {"version": 1, "fallback_kbit": 1000, "minimum_kbit": [1000, 1000],
+                        "weights": [1, 2]},
+}
+
+
+def policies(config):
+    return config.get("allocation_policies", config.get("queue_policies"))
+
+
 DEFAULTS = {"delay_ms": 10, "jitter_ms": 0, "loss_pct": 0, "alarm_deadline_ms": 100}
 
 
@@ -67,11 +79,18 @@ def validate_profile(profile):
 
 def resolve(data: bytes, directory: Path | None = None):
     config = yaml.load(data, Loader=Loader)
+    shared = isinstance(config, dict) and config.get("scenario") == "shared_uplink"
+    extra = ("allocation_policies", "gateways", "queue_policy", "controller_fault") if shared else ("queue_policies",)
     fields(config, ("schema_version", "scenario", "workload", "link_profile", "windows",
-                    "queue_policies", "repetitions", "seed"), DEFAULTS)
+                    "repetitions", "seed", *extra), DEFAULTS)
     config = DEFAULTS | config
     integer("schema_version", config["schema_version"], 1, 1)
-    if config["scenario"] != "single_router" or config["workload"] != "alarms_and_backup_v1":
+    if shared:
+        integer("gateways", config["gateways"], 2, 2)
+        if (config["workload"] != "demand_shift_v1" or config["queue_policy"] != "prio"
+                or config["controller_fault"] not in ("none", "restart", "restart_and_delay")):
+            raise ValueError("expected demand_shift_v1, prio and controller_fault none, restart or restart_and_delay")
+    elif config["scenario"] != "single_router" or config["workload"] != "alarms_and_backup_v1":
         raise ValueError("expected single_router with alarms_and_backup_v1")
     integer("repetitions", config["repetitions"], 1, 100)
     integer("seed", config["seed"], 0, 2**63 - 1)
@@ -85,12 +104,18 @@ def resolve(data: bytes, directory: Path | None = None):
         profile = yaml.load((directory / profile).read_bytes(), Loader=Loader)
         config["link_profile"] = profile
     validate_profile(profile)
-    for key, options in (("windows", profile["windows"]), ("queue_policies", POLICIES)):
+    choices = ("allocation_policies", ALLOCATIONS) if shared else ("queue_policies", POLICIES)
+    for key, options in (("windows", profile["windows"]), choices):
         names = config[key]
         if (not isinstance(names, list) or not names
                 or any(not isinstance(n, str) or n not in options for n in names)
                 or len(names) != len(set(names))):
             raise ValueError(f"{key} must be a nonempty list of distinct known IDs")
+    if shared:
+        for name in config["windows"]:
+            window = profile["windows"][name]
+            if min(window["rates_kbit_s"]) < 2000 or duration(window) < 8:
+                raise ValueError("shared trials need at least 8 seconds and a 2000 kbit/s floor")
     return config
 
 
@@ -102,5 +127,5 @@ def schedule(config):
                 key = f"{config['seed']}:{window}:{rep}:{policy}"
                 return hashlib.sha256(key.encode()).digest()
 
-            for policy in sorted(config["queue_policies"], key=order):
+            for policy in sorted(policies(config), key=order):
                 yield {"window": window, "repetition": rep, "policy": policy}

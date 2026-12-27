@@ -10,6 +10,7 @@
 #include <system_error>
 #include <thread>
 #include <unistd.h>
+#include <sys/ioctl.h>
 
 namespace uplink {
 namespace {
@@ -51,11 +52,23 @@ int64_t elapsed_us(Clock::time_point start) {
     return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
 }
 
-void upload(int fd, Clock::time_point start, Clock::time_point end) {
+void upload(int fd, Clock::time_point start, Clock::time_point end, FlowState* flow, bool paced) {
     std::array<char, 64 * 1024> block{};
     std::this_thread::sleep_until(start);
+    auto next = start;
     while (Clock::now() < end) {
-        auto n = send(fd, block.data(), block.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
+        bool light = paced && Clock::now() < start + 3s;
+        if (flow) {
+            int pending = 0;
+            checked(ioctl(fd, TIOCOUTQ, &pending), "TCP send backlog");
+            flow->backlog = pending;
+            flow->demand_kbit = light ? 2200 : 1000000;
+        }
+        auto n = send(fd, block.data(), light ? 2500 : block.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
+        if (n > 0 && light) {
+            next += std::chrono::microseconds(n * 4); // 2 Mbit/s of TCP payload
+            std::this_thread::sleep_until(next);
+        }
         if (n >= 0 || errno == EINTR) continue;
         if (errno != EAGAIN && errno != EWOULDBLOCK) checked(-1, "TCP send");
         pollfd writable{fd, POLLOUT, 0};
@@ -75,7 +88,7 @@ void send_alarms(int fd, Clock::time_point start, std::vector<Alarm>& alarms) {
 // Receive timestamps include application scheduling time. Match by sequence
 // number so reordered packets and losses never shift the rest of the series.
 void receive(int tcp, int udp, Clock::time_point start, Clock::time_point end,
-             Observations& samples) {
+             Observations& samples, FlowState* flow) {
     std::array<char, 64 * 1024> buffer;
     pollfd fds[] = {{udp, POLLIN, 0}, {tcp, POLLIN, 0}};
     const auto cutoff = end + 1s;
@@ -99,16 +112,19 @@ void receive(int tcp, int udp, Clock::time_point start, Clock::time_point end,
             auto n = checked(recv(tcp, buffer.data(), buffer.size(), 0), "TCP receive");
             if (!n) throw std::runtime_error("upload terminated early");
             const auto second = elapsed_us(start) / 1'000'000;
-            if (second >= 0 && static_cast<size_t>(second) < samples.tcp_bytes_per_second.size())
+            if (second >= 0 && static_cast<size_t>(second) < samples.tcp_bytes_per_second.size()) {
                 samples.tcp_bytes_per_second[second] += n;
+                if (flow) flow->delivered += n;
+            }
         }
     }
 }
 } // namespace
 
-Observations run_traffic(const Profile& profile, Session& network) {
-    const auto tcp_addr = destination(45001);
-    const auto udp_addr = destination(alarm_port);
+static Observations run_flow(const Profile& profile, Session& network, int gateway,
+                             Clock::time_point start, FlowState* flow) {
+    const auto tcp_addr = destination(45001 + 2 * gateway);
+    const auto udp_addr = destination(alarm_port + 2 * gateway);
     network.enter(Session::receiver);
     Socket listener(socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
     Socket alarms_in(socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
@@ -116,7 +132,7 @@ Observations run_traffic(const Profile& profile, Session& network) {
     bind_address(alarms_in.fd(), udp_addr);
     checked(listen(listener.fd(), 1), "listen");
 
-    network.enter(Session::sender);
+    network.enter(gateway ? Session::sender_b : Session::sender);
     Socket backup(socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
     Socket alarms_out(socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
     const timeval timeout{5, 0};
@@ -134,17 +150,28 @@ Observations run_traffic(const Profile& profile, Session& network) {
     Observations samples;
     samples.alarms.resize(profile.duration().count() * 1000 / alarm_interval_ms);
     samples.tcp_bytes_per_second.resize(profile.duration().count());
-    const auto start = Clock::now() + 100ms;
+    if (!flow) start = Clock::now() + 100ms;
+    else if (Clock::now() >= start) throw std::runtime_error("late gateway startup");
     const auto end = start + profile.duration();
     auto reader = std::async(std::launch::async, receive, sink.fd(), alarms_in.fd(),
-                             start, end, std::ref(samples));
+                             start, end, std::ref(samples), flow);
     auto alarms = std::async(std::launch::async, send_alarms, alarms_out.fd(),
                              start, std::ref(samples.alarms));
-    auto writer = std::async(std::launch::async, upload, backup.fd(), start, end);
-    replay(profile, network, start);
+    auto writer = std::async(std::launch::async, upload, backup.fd(), start, end,
+                             flow, flow && !gateway);
+    if (!flow) replay(profile, network, start);
     writer.get();
     alarms.get();
     reader.get();
     return samples;
+}
+
+Observations run_traffic(const Profile& profile, Session& network) {
+    return run_flow(profile, network, 0, {}, nullptr);
+}
+
+Observations run_gateway(const Profile& profile, Session& network, int gateway,
+                         Clock::time_point start, FlowState& state) {
+    return run_flow(profile, network, gateway, start, &state);
 }
 } // namespace uplink

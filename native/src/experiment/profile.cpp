@@ -49,7 +49,8 @@ Profile parse_profile(int argc, char** argv) {
     return p;
 }
 
-void replay(const Profile& profile, Session& session, Clock::time_point start) {
+void replay(const Profile& profile, Session& session, Clock::time_point start,
+            std::atomic<int>* current) {
     auto elapsed = [start] {
         return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
     };
@@ -59,6 +60,7 @@ void replay(const Profile& profile, Session& session, Clock::time_point start) {
         std::this_thread::sleep_until(start + offset);
         auto requested = elapsed();
         session.set_rate(profile.rates_kbit[i]);
+        if (current) *current = profile.rates_kbit[i];
         auto applied = elapsed();
         std::cerr << "rate_mbit=" << profile.rates_kbit[i] / 1000.0 << " scheduled_s=" << offset.count()
                   << " requested_us=" << requested << " applied_us=" << applied << '\n';

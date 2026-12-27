@@ -108,7 +108,8 @@ class Child {
     pid_t pid;
 public:
     Child(const Json& spec, Capture& output, Capture& events) {
-        std::vector<std::string> args{"unshare", "-Ur", "build/uplink-trial"};
+        bool shared = spec.at("scenario") == "shared_uplink";
+        std::vector<std::string> args{"unshare", "-Ur", shared ? "build/uplink-shared" : "build/uplink-trial"};
         for (const auto& arg : spec.at("args")) args.push_back(arg.get<std::string>());
         std::vector<char*> argv;
         for (auto& arg : args) argv.push_back(arg.data());
@@ -122,7 +123,7 @@ public:
                 _exit(126);
             // This independent kernel timer survives exec and a stalled worker.
             alarm(spec.at("seconds").get<unsigned>() + 20);
-            unsetenv("LD_LIBRARY_PATH");
+            if (!shared) unsetenv("LD_LIBRARY_PATH");
             execvp(argv[0], argv.data());
             _exit(127);
         }

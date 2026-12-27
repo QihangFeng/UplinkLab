@@ -13,7 +13,7 @@ import uuid
 
 import yaml
 
-from .definition import POLICIES, duration, resolve, schedule
+from .definition import ALLOCATIONS, POLICIES, policies, duration, resolve, schedule
 from .report import load_run, report
 
 
@@ -34,15 +34,20 @@ def environment(binary):
 
 def arguments(config, trial):
     w = config["link_profile"]["windows"][trial["window"]]
-    return ["--queue", trial["policy"], "--seconds", str(w["stage_seconds"]),
+    mode = ([trial["policy"], config["controller_fault"]] if "allocation_policies" in config
+            else ["--queue", trial["policy"]])
+    return [*mode, "--seconds", str(w["stage_seconds"]),
             "--rates-kbit", ",".join(map(str, w["rates_kbit_s"])),
             "--deadline-ms", str(config["alarm_deadline_ms"]), "--delay-ms", str(config["delay_ms"]),
             "--jitter-ms", str(config["jitter_ms"]), "--loss-pct", str(config["loss_pct"])]
 
 
 def run(submitted, config, parent=None, root=Path("runs")):
-    binary = Path("build/uplink-trial")
+    shared = config["scenario"] == "shared_uplink"
+    binary = Path("build/uplink-shared" if shared else "build/uplink-trial")
     env = environment(binary)
+    if shared:
+        env["controller_sha256"] = sha256(Path("build/uplink-controller").read_bytes()).hexdigest()
     folder = root / str(uuid.uuid4())
     folder.mkdir(parents=True)
     print(folder, flush=True)
@@ -54,7 +59,7 @@ def run(submitted, config, parent=None, root=Path("runs")):
                     started=datetime.now(timezone.utc).isoformat(), environment=env,
                     definition_sha256=sha256(export).hexdigest(),
                     profile_sha256=sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest(),
-                    policies={p: POLICIES[p] for p in config["queue_policies"]}, attempts=[])
+                    policies={p: (ALLOCATIONS if shared else POLICIES)[p] for p in policies(config)}, attempts=[])
     if parent:
         manifest["parent"] = parent["id"]
         manifest["environment_changes"] = {k: [parent["environment"].get(k), v]

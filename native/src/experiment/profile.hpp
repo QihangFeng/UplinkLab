@@ -3,6 +3,7 @@
 #include "network/session.hpp"
 
 #include <chrono>
+#include <atomic>
 #include <vector>
 
 namespace uplink {
@@ -18,5 +19,6 @@ struct Profile {
 };
 
 Profile parse_profile(int argc, char** argv);
-void replay(const Profile& profile, Session& session, Clock::time_point start);
+void replay(const Profile& profile, Session& session, Clock::time_point start,
+            std::atomic<int>* current = nullptr);
 } // namespace uplink
