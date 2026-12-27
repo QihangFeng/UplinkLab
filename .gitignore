@@ -1,5 +1,13 @@
 # Local instructions and environment overrides
 /AGENTS.md
+/.agents/
+/.codex/
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
 .env
 .env.*
 !.env.example
@@ -8,6 +16,13 @@
 # Local experiment outputs and service data
 /runs/
 __pycache__/
+*.pyc
+.venv/
+*.pcap
+*.pcapng
+*.dump
+*.hprof
+hs_err_pid*.log
 /deploy/data/
 *.log
 
@@ -37,6 +52,14 @@ node_modules/
 /frontend/playwright-report/
 /frontend/test-results/
 /frontend/blob-report/
+/frontend/playwright/.auth/
+
+# Only reviewed recordings belong in the public viewer
+/frontend/public/replays/*
+!/frontend/public/replays/drop.json
+!/frontend/public/replays/fjordlink.json
+!/frontend/public/replays/shared.json
+!/frontend/public/replays/recovery.json
 
 # Editor and OS files
 .idea/
