@@ -16,6 +16,14 @@ target_include_directories(uplink_network PUBLIC src)
 add_executable(link-probe tests/link_probe.cpp)
 target_link_libraries(link-probe PRIVATE uplink_network)
 
+option(UPLINK_WORKER "Build the HTTP worker with libcurl and nlohmann-json" OFF)
+if(UPLINK_WORKER)
+    find_package(nlohmann_json REQUIRED)
+    find_library(CURL_LIBRARY NAMES curl libcurl.so.4 REQUIRED)
+    add_executable(uplink-worker apps/worker.cpp)
+    target_link_libraries(uplink-worker PRIVATE nlohmann_json::nlohmann_json ${CURL_LIBRARY})
+endif()
+
 enable_testing()
 add_test(NAME network-check COMMAND unshare -Ur python3
     ${CMAKE_CURRENT_SOURCE_DIR}/../tests/network_check.py $<TARGET_FILE:link-probe> -v)

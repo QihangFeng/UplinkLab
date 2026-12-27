@@ -50,6 +50,8 @@ The exported definition embeds the profile, including the source and window star
 
 The report excludes a whole window/repetition if a trial fails, a rate change takes 250 ms or more from its scheduled time, an alarm misses its 20 ms send slot, or the measurements are incomplete. Exclusions return a nonzero exit code. A late **arrival** still counts as a measured deadline miss. Each row shows one repetition so variation stays visible.
 
+For API submission, cancellation, PostgreSQL persistence and worker setup, see the [local service guide](docs/service.md).
+
 ## Run an upload with alarms
 
 The C++20 trial sends a four-byte UDP sequence number every 20 ms alongside a backlogged TCP CUBIC connection. Each run uses the same 12 → 4 → 12 Mbit/s profile. This example runs each policy once, with four seconds per stage.
