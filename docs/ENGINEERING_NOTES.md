@@ -2,6 +2,12 @@
 
 These observations come from local Linux network namespaces on one WSL2 host. Times refer to the trial's monotonic clock. Run IDs identify the local evidence under `runs/`, which is excluded from Git. Commands below reproduce the scenarios. TCP timings and process startup costs vary.
 
+## A unit mismatch flattened the gateway charts
+
+**Observed in the browser.** The weighted-demand replay reported several Mbps of TCP goodput, but the line appeared nearly flat at zero. The axis extended to 1,000 on one panel and 6,000 on the other. Those numbers matched the initial gateway limits in kbit/s. The traces had been converted to Mbps, while one input to the axis maximum still used kbit/s.
+
+The [comparison view](../frontend/src/Compare.tsx) now converts the initial limit before selecting the domain. The [Playwright regression check](../frontend/e2e/replay.spec.ts) reads the rendered tick labels on both panels of the 12 Mbps scenario. It failed against the original build with an upper tick of 6,000 and passed after the conversion. Checking the summary alone had missed the plotting error.
+
 ## A controller restart left both gateways at their fallback rates
 
 **Observed during fault injection.** The [shared scenario](../experiments/scenarios/shared.yaml) deliberately stops the controller at five seconds and starts a new generation at six seconds. The unexpected part was how long it took the gateways to accept new grants.

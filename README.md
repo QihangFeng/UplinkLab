@@ -2,6 +2,8 @@
 
 A Linux lab for comparing queueing and bandwidth policies under changing uplink conditions. See the [project proposal](docs/PROJECT_PROPOSAL.md) for the design and later milestones.
 
+**[Interactive replay viewer](docs/viewer.md)** · Compare two queue policies, replay a gateway outage or inspect a worker takeover. Run `npm --prefix frontend ci` followed by `npm --prefix frontend run dev` to explore the recorded trials without Linux services.
+
 | Experiment | What to inspect |
 |---|---|
 | [Single router](#compare-policies-from-yaml) | Alarm deadlines and TCP goodput under FIFO, strict priority and DRR |

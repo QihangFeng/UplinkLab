@@ -1,0 +1,132 @@
+import { test, expect } from '@playwright/test'
+import { pathToFileURL } from 'node:url'
+import type { Page } from '@playwright/test'
+
+async function curves(page: Page) {
+  return page
+    .locator('.chart path[stroke="currentColor"]')
+    .evaluateAll((paths) => paths.map((path) => path.getAttribute('d')))
+}
+
+test('trial selection, policies, thresholds and drag zoom stay synchronized', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('Local lab')).toHaveCount(0)
+  const left = page.getByTestId('policy-0')
+  await expect(left).toContainText('113 late')
+  await expect(page.locator('.finding')).toContainText('300 vs. 186 of 300')
+  await expect(page.locator('.chart')).toHaveCount(4)
+  const first = await curves(page)
+  await page.getByLabel('Trial', { exact: true }).selectOption({ index: 1 })
+  await expect(page.locator('.finding')).toContainText('300 vs. 188 of 300')
+  const next = await curves(page)
+  expect(next).toHaveLength(4)
+  next.forEach((path, i) => expect(path).not.toBe(first[i]))
+  await page.getByLabel('Right policy').selectOption('drr')
+  await expect(page.getByTestId('policy-1')).toContainText('13.67')
+  await page.getByLabel('Alarm deadline in milliseconds').fill('1')
+  await page.getByLabel('Alarm deadline in milliseconds').press('Enter')
+  await expect(page.locator('.finding')).toContainText('0 vs. 0 of 300')
+  const box = (await left.locator('.chart').first().boundingBox())!
+  const x = (fraction: number) => box.x + 34 + (box.width - 45) * fraction
+  await page.mouse.move(x(0.36), box.y + 50)
+  await page.mouse.down()
+  await page.mouse.move(x(0.61), box.y + 50)
+  await page.mouse.up()
+  await expect(page.locator('.finding')).toContainText('of 100')
+  await expect(page.getByRole('button', { name: /Reset zoom/ })).toContainText('2–4 s')
+  for (const plot of await page.locator('.chart').all()) {
+    await expect(plot).not.toContainText('6s')
+    await expect(plot).toContainText('2s')
+  }
+  await page.getByRole('button', { name: /Reset zoom/ }).click()
+  await page.getByLabel('Scenario').selectOption('fjordlink')
+  await expect(page.locator('.finding')).toContainText('1500 vs. 764 of 1500')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.timestamp b')).not.toHaveText('2.80')
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByLabel('Restart replay').click()
+  await expect(page.locator('.timestamp b')).toHaveText('0.00')
+})
+
+test('shows measured fallback, both gateways and a single accepted result', async ({ page }) => {
+  await page.goto('/#gateways')
+  await expect(page.getByTestId('policy-1')).toContainText('Fallback')
+  for (const chart of await page.locator('.chart[aria-label$="TCP goodput"]').all()) {
+    const ticks = (await chart.locator('text').allTextContents()).map(Number).filter(Number.isFinite)
+    expect(Math.max(...ticks)).toBeLessThanOrEqual(15)
+    expect(Math.max(...ticks)).toBeGreaterThanOrEqual(10)
+  }
+  await page.getByLabel('Gateway', { exact: true }).selectOption('0')
+  await expect(page.getByTestId('policy-1')).toContainText('2.918')
+  await page.getByRole('link', { name: 'Worker recovery' }).click()
+  await page.getByRole('button', { name: /late result/ }).click()
+  await expect(page.locator('[aria-current=step]')).toContainText('rejected')
+  await expect(page.locator('.controls')).toContainText('1 trial · 2 attempts · 1 accepted result')
+})
+
+test('portable HTML plays all three views offline', async ({ page, context }) => {
+  await context.setOffline(true)
+  await page.goto(pathToFileURL('dist/UplinkLab.html').href)
+  await expect(page.locator('.finding')).toContainText('300 vs. 186 of 300')
+  await page.getByLabel('Scenario').selectOption('fjordlink')
+  await expect(page.locator('.finding')).toContainText('of 1500')
+  await page.getByRole('link', { name: 'Gateways' }).click()
+  await expect(page.getByTestId('policy-1')).toContainText('Fallback')
+  await page.getByRole('link', { name: 'Worker recovery' }).click()
+  await expect(page.locator('.controls')).toContainText('1 accepted result')
+})
+
+test('mobile replays fit the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  for (const route of ['queues', 'gateways', 'recovery']) {
+    await page.goto('/#' + route)
+    await expect(page.locator('.player')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  }
+})
+
+test('local editor submits an embedded definition and opens accepted results', async ({ page }) => {
+  const data = await (await page.request.get('/replays/drop.json')).json()
+  let submitted = ''
+  const trials = data.trials.map(({ id, raw, ...trial }: (typeof data.trials)[number]) => ({
+    id,
+    trial,
+    state: 'completed',
+  }))
+  if (process.env.UPLINK_LIVE) {
+    test.setTimeout(90000)
+    await page.goto('http://127.0.0.1:4182/#lab')
+    const editor = page.getByLabel('Experiment YAML')
+    await expect(editor).toHaveValue(/rates_kbit_s/)
+    const yaml = (await editor.inputValue())
+      .replace('repetitions: 2', 'repetitions: 1')
+      .replace('stage_seconds: 2', 'stage_seconds: 1')
+    await editor.fill(yaml)
+    await page.getByRole('button', { name: 'Submit' }).click()
+    await expect(page.locator('.jobs')).toContainText('trials complete', { timeout: 15000 })
+    await expect(page.locator('.jobs')).toContainText('3 / 3 trials complete', { timeout: 65000 })
+    await expect(page.locator('.finding')).toContainText('of 150')
+    await page.getByText('Run details and data').click()
+    await expect(page.locator('.details')).toContainText('browser-check')
+    return
+  }
+  await page.route('**/api/experiments**', async (route) => {
+    const req = route.request()
+    if (req.method() === 'POST') {
+      submitted = req.postData()!
+      expect(req.headers()['idempotency-key']).toBeTruthy()
+      await route.fulfill({ json: { id: 'example' } })
+    } else if (req.url().endsWith('/results')) {
+      await route.fulfill({
+        json: data.trials.map(({ id, raw }: (typeof data.trials)[number]) => ({
+          trial: id,
+          evidence: { raw: JSON.stringify(raw) },
+        })),
+      })
+    } else await route.fulfill({ json: { id: 'example', definition: data.definition, trials } })
+  })
+  await page.goto('http://127.0.0.1:4182/#lab')
+  await page.getByRole('button', { name: 'Submit' }).click()
+  await expect(page.locator('.finding')).toContainText('300 vs. 186 of 300')
+  expect(submitted).toContain('rates_kbit_s')
+})

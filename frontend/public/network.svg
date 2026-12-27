@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="408" height="128" viewBox="0 0 408 128" fill="none">
+<defs>
+ <linearGradient id="metal" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d5e5ff"/></linearGradient>
+ <linearGradient id="face" x2="1" y2="1"><stop stop-color="#518dfd"/><stop offset="1" stop-color="#1f56d9"/></linearGradient>
+ <linearGradient id="screen" x2=".85" y2="1"><stop stop-color="#123578"/><stop offset="1" stop-color="#3067d6"/></linearGradient>
+ <pattern id="dot" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#aac2e8" opacity=".52"/></pattern>
+ <g id="box" stroke="#7196d9" stroke-width="1.25" stroke-linejoin="round">
+  <path d="M0 12 28 0 62 12 62 26 34 38 0 26Z" fill="url(#metal)"/>
+  <path d="M34 24 62 12V26L34 38Z" fill="#b3cff8"/>
+  <path d="M0 12 34 24 62 12 28 0Z" fill="url(#metal)"/>
+  <path d="M5 18 28 26V32L5 24Z" fill="#1f50a0" stroke="none"/>
+  <path d="M9 21 19 24.5" stroke="#80ecce" stroke-width="2"/>
+  <path d="M42 25 55 19.5M42 28 55 22.5" stroke="#7095d8"/>
+ </g>
+</defs>
+<rect x="8" y="8" width="392" height="88" fill="url(#dot)"/>
+<path d="M76 65H326" stroke="#96b6ef" stroke-width="2" stroke-dasharray="5 4"/>
+<path d="m148 61 5 4-5 4m148-8 5 4-5 4" stroke="#3975e2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#2563eb" stroke="#f7faff" stroke-width="2"><rect x="108" y="61" width="15" height="8" rx="3"/><rect x="255" y="61" width="15" height="8" rx="3"/><rect x="269" y="61" width="10" height="8" rx="3"/></g>
+<g fill="#c3d8ff" opacity=".5"><path d="M10 77 47 60 97 78 60 98Z"/><path d="m158 75 42-20 52 19-43 21Z"/><path d="m316 79 34-15 42 15-34 17Z"/></g>
+<g stroke-linejoin="round" stroke="#487bd1" stroke-width="1.25">
+ <path d="m26 68-4-42 4-3 50 17 4 42-5 3Z" fill="#a2c1fb"/>
+ <path d="m22 26 50 17 4 42-50-17Z" fill="#3661a2"/>
+ <path d="m26 31 43 14 3 34-43-14Z" fill="url(#screen)" stroke="none"/>
+ <path d="M26 65 75 81 75 85 59 93 12 76 12 72Z" fill="#9cbef7"/>
+
+ <path d="m26 65 49 16-16 8-47-17Z" fill="url(#metal)"/>
+ <path d="m29 68 38 13-7 4-39-13Z" fill="#96b9f3" stroke="none"/>
+ <path d="M32 55 40 58 44 48 50 66 55 56 60 63 66 65" stroke="#8af1de" stroke-width="2"/>
+ <path d="m32 40 12 4m-12-1 7 3" stroke="#7daaf7"/>
+</g>
+<g stroke="#3061c7" stroke-width="1.25" stroke-linejoin="round">
+ <path d="M165 54 201 37 244 52V71L207 88 165 73Z" fill="url(#face)"/>
+ <path d="m165 54 42 15 37-17-43-15Z" fill="url(#metal)"/>
+ <path d="M207 69 244 52V71L207 88Z" fill="#1e51b9"/>
+ <path d="m171 62 30 11v7l-30-11Z" fill="#153e88"/>
+ <path d="m174 65 3 1m2 1 3 1m2 1 3 1m2 1 3 1" stroke="#97f6dd" stroke-width="3"/>
+ <path d="m215 72 22-10m-22 14 22-10" stroke="#83abff"/>
+ <path d="m190 52 15-7m-5 0h5l-1 3m14 5-15 7m5 0h-5l1-3" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/>
+</g>
+<use href="#box" x="323" y="53"/><use href="#box" x="323" y="36"/><use href="#box" x="323" y="19"/>
+<g font-family="Arial,sans-serif" font-weight="600" font-size="12" text-anchor="middle" fill="#536783">
+ <text x="50" y="113">Sender</text><text x="204" y="113" fill="#245bd1">Bottleneck</text><text x="354" y="113">Receiver</text>
+</g></svg>
