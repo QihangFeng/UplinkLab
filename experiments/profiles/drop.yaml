@@ -1,0 +1,7 @@
+id: synthetic_drop_v1
+source: UplinkLab synthetic congestion and recovery
+windows:
+  drop:
+    start_s: 0
+    stage_seconds: 2
+    rates_kbit_s: [12000, 4000, 12000]

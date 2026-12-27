@@ -24,6 +24,32 @@ The network tests use `unshare -Ur` to obtain capabilities inside a private user
 
 The built `uplink-trial` executable needs no CMake or iperf3 environment. For measurements, use a fresh shell without the temporary tool paths. Loading libraries from a mounted Windows drive can add latency to each `tc` invocation. Inspect the request and acknowledgment timestamps in the events file.
 
+## Compare policies from YAML
+
+Use Python 3.10+ with PyYAML 6 (`python3-yaml` on Ubuntu). Run from the repository root after building.
+
+```sh
+python3 -m experiments run experiments/scenarios/quick.yaml
+python3 -m experiments run experiments/scenarios/fjordlink.yaml
+```
+
+The first command runs six trials in two matched blocks. The second uses a complete 30-second [FjordLink upload](experiments/profiles/fjordlink.yaml) once per policy with a 30 ms deadline. The measured UDP throughput is a proxy for the bottleneck rate. Each trial starts a live TCP connection. The seed controls policy order only. Repeat the measured example before drawing conclusions.
+
+Each run prints its directory first. Substitute that path below. The report command only reads saved files.
+
+```sh
+dir=runs/REPLACE_WITH_RUN_ID
+python3 -m experiments report "$dir" | cmp - "$dir/report.md"
+python3 -m experiments rerun "$dir"
+python3 -m experiments export experiments/scenarios/quick.yaml > runs/portable.yaml
+python3 -m experiments run runs/portable.yaml
+python3 -m unittest discover -s tests
+```
+
+The exported definition embeds the profile, including the source and window start in seconds (Unix time for FjordLink, relative time for synthetic data). Each rate lasts `stage_seconds`. Separate windows run independently. A rerun gets a new ID and records environment differences. The manifest lists trials in execution order. Trial 1 writes `1.json` and `1.events`. Checksums detect changed evidence.
+
+The report excludes a whole window/repetition if a trial fails, a rate change takes 250 ms or more from its scheduled time, an alarm misses its 20 ms send slot, or the measurements are incomplete. Exclusions return a nonzero exit code. A late **arrival** still counts as a measured deadline miss. Each row shows one repetition so variation stays visible.
+
 ## Run an upload with alarms
 
 The C++20 trial sends a four-byte UDP sequence number every 20 ms alongside a backlogged TCP CUBIC connection. Each run uses the same 12 → 4 → 12 Mbit/s profile. This example runs each policy once, with four seconds per stage.
@@ -65,7 +91,9 @@ The probe runs a private one-shot iperf3 server and one continuous TCP upload. R
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--seconds` | 4 | Duration of **each** of the three stages, from 1 to 60 seconds |
+| `--seconds` | 4 | Duration of each stage, from 1 to 60 seconds |
+| `--rates-kbit` | 12000,4000,12000 | 1–300 comma-separated positive integer rates in kbit/s, up to 1800 seconds total |
+| `--deadline-ms` | 100 | Alarm deadline for uplink-trial, from 1 to 1000 ms |
 | `--queue` | fifo | `fifo`, `prio` (strict priority) or `drr` (equal 1,500-byte quanta) |
 | `--delay-ms` | 10 | Forward delay, from 0 to 500 ms |
 | `--jitter-ms` | 0 | Delay variation, no larger than the delay |

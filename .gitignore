@@ -7,6 +7,7 @@
 
 # Local experiment outputs and service data
 /runs/
+__pycache__/
 /deploy/data/
 *.log
 

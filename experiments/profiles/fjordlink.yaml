@@ -1,0 +1,19 @@
+id: fjordlink_starlink_v1
+source: >-
+  FjordLink, Birkan Denizer, Nils Dohse and Olaf Landsiedel (2025),
+  https://doi.org/10.1145/3748749.3749085, CC BY 4.0
+  https://creativecommons.org/licenses/by/4.0/.
+  https://github.com/ds-kiel/FjordLink/blob/01b608f3ae95948a472e187fc5555b94115f7d89/out-server-wik.zip
+  member out-server-wik/starlink_2025-03-20_10-11-18/1/UDP-UPLOAD-B50-T30-iperf3-server.json
+  (SHA-256 3d4370f5e1aeee3d424f8734d3606da7a09ce3879a20e2f690d24a32bf01d605).
+  First 30 receiver intervals, round(sum.bits_per_second / 1000) per nominal second.
+  Observed UDP upload throughput is a shaping proxy for this experiment.
+windows:
+  w01:
+    start_s: 1742462163
+    stage_seconds: 1
+    rates_kbit_s: [
+      41448, 37601, 45332, 53454, 47369, 46254, 43367, 47380, 51518, 49910,
+      49684, 49910, 49695, 48988, 49839, 49305, 49961, 49704, 49389, 50268,
+      49520, 49398, 49531, 41809, 49194, 50504, 48674, 47213, 51077, 50740
+    ]
