@@ -1,0 +1,56 @@
+#include "experiment/profile.hpp"
+
+#include <charconv>
+#include <iostream>
+#include <stdexcept>
+#include <string_view>
+#include <thread>
+
+namespace uplink {
+Profile parse_profile(int argc, char** argv) {
+    Profile p;
+    for (int i = 1; i < argc; i += 2) {
+        const std::string_view key(argv[i]);
+        if (i + 1 == argc) throw std::invalid_argument("missing value for " + std::string(key));
+        const std::string_view value(argv[i + 1]);
+        auto number = [&](int low, int high) {
+            int n = 0;
+            auto [end, ec] = std::from_chars(value.begin(), value.end(), n);
+            if (ec != std::errc{} || end != value.end() || n < low || n > high)
+                throw std::invalid_argument(std::string(key) + " expects an integer in [" +
+                                            std::to_string(low) + ", " + std::to_string(high) + "]");
+            return n;
+        };
+        if (key == "--seconds") p.stage = Seconds(number(1, 60));
+        else if (key == "--delay-ms") p.link.delay_ms = number(0, 500);
+        else if (key == "--jitter-ms") p.link.jitter_ms = number(0, 500);
+        else if (key == "--loss-pct") p.link.loss_percent = number(0, 100);
+        else if (key == "--queue") {
+            if (value == "fifo") p.link.queue = Queue::fifo;
+            else if (value == "prio") p.link.queue = Queue::priority;
+            else if (value == "drr") p.link.queue = Queue::drr;
+            else throw std::invalid_argument("--queue expects fifo, prio or drr");
+        } else throw std::invalid_argument("unknown option: " + std::string(key));
+    }
+    if (p.link.jitter_ms > p.link.delay_ms)
+        throw std::invalid_argument("jitter must not exceed delay");
+    return p;
+}
+
+void replay(const Profile& profile, Session& session, Clock::time_point start) {
+    auto elapsed = [start] {
+        return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
+    };
+    // The first rate is already installed when the application starts.
+    for (size_t i = 1; i < profile.rates.size(); ++i) {
+        auto offset = static_cast<int>(i) * profile.stage;
+        std::this_thread::sleep_until(start + offset);
+        auto requested = elapsed();
+        session.set_rate(profile.rates[i]);
+        auto applied = elapsed();
+        std::cerr << "rate_mbit=" << profile.rates[i] << " scheduled_s=" << offset.count()
+                  << " requested_us=" << requested << " applied_us=" << applied << '\n';
+    }
+    std::this_thread::sleep_until(start + profile.duration());
+}
+} // namespace uplink
