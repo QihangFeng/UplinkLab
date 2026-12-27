@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import signal
 import subprocess
 import tempfile
 import time
@@ -111,10 +112,49 @@ class Service(unittest.TestCase):
         call(url, "/experiments", data + "\n", key, expected=409)
         return "/experiments/" + response["id"]
 
-    def worker(self, url, name):
-        child = subprocess.Popen(["build/uplink-worker", url, name])
+    def worker(self, url, name, *others, slots=1):
+        child = subprocess.Popen(["build/uplink-worker", url, name, *others],
+                                 env=dict(os.environ, UPLINK_SLOTS=str(slots)))
         self.addCleanup(stop, child)
         return child
+
+    def test_takeover(self):
+        first, server = self.service(lease=3)
+        second, _ = self.service(lease=3)
+        path = self.submit(first, "takeover", ["fifo"])
+        a = self.worker(first, "a", second, slots=2)
+
+        def state():
+            return call(second, path)["trials"][0]
+        wait_for(lambda: state()["owner"] == "a")
+        wait_for(lambda: Path(f"/proc/{a.pid}/task/{a.pid}/children").read_text().strip())
+        a.send_signal(signal.SIGSTOP)  # management frozen, native traffic continues
+        try:
+            self.worker(second, "b", first, slots=2)
+            wait_for(lambda: state()["owner"] == "b")
+            stop(server)
+            accepted, = wait_for(lambda: call(second, path + "/results"))
+        finally:
+            a.send_signal(signal.SIGCONT)
+        wait_for(lambda: state()["history"][0].get("rejected_at"))
+        self.assertEqual([h["outcome"] for h in state()["history"]], ["expired", "accepted"])
+        endpoint = f"/work/{state()['id']}/result"
+        body = dict(worker="b", attempt=2, evidence=dict(sorted(accepted["evidence"].items())))
+        receipt = call(second, endpoint, body)
+        self.assertEqual(receipt["receipt"], accepted["receipt"])
+        body["evidence"]["events"] += "changed"
+        call(second, endpoint, body, expected=409)
+        self.assertEqual(call(second, path + "/results"), [accepted])
+
+    def test_host_limit(self):
+        first, _ = self.service()
+        second, _ = self.service()
+        path = self.submit(first, "slots", ["fifo", "prio"])
+        self.worker(first, "slot-a")
+        self.worker(second, "slot-b")
+        wait_for(lambda: len(call(second, path + "/results")) == 2)
+        one, two = call(first, path)["trials"]
+        self.assertLessEqual(one["history"][0]["ended"], two["history"][0]["started"])
 
     def test_restart(self):
         url, server = self.service()

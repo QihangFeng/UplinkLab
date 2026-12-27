@@ -90,8 +90,8 @@ class Workers {
             WHERE id=? AND state='running' AND owner=? AND attempt=? AND deadline>clock_timestamp()
             """, maxAttempts, id, s.worker(), s.attempt());
         if (changed == 0) throw new ResponseStatusException(CONFLICT);
-        finishAttempt(id, s.attempt(), "failed: " + String.valueOf(s.evidence()).substring(
-                0, Math.min(500, String.valueOf(s.evidence()).length())));
+        var reason = String.valueOf(s.evidence());
+        finishAttempt(id, s.attempt(), "failed: " + reason.substring(0, Math.min(500, reason.length())));
     }
 
     private static String digest(JsonNode evidence) {
@@ -103,10 +103,18 @@ class Workers {
         }
     }
 
+    private ResponseStatusException reject(UUID id, Submission s) {
+        db.update("""
+            UPDATE attempts SET rejected_at=clock_timestamp()
+            WHERE trial=? AND number=? AND worker=?
+            """, id, s.attempt(), s.worker());
+        return new ResponseStatusException(CONFLICT, "Stale or conflicting result");
+    }
+
     @PostMapping("/{id}/result")
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     Map<String, UUID> result(@PathVariable UUID id, @RequestBody Submission s) {
-        if (s.evidence() == null) throw new ResponseStatusException(BAD_REQUEST);
+        if (s.evidence() == null || s.worker() == null) throw new ResponseStatusException(BAD_REQUEST);
         var rows = db.queryForList("""
             SELECT t.state,t.owner,t.attempt,t.spec::text,e.definition::text
             FROM trials t JOIN experiments e ON e.id=t.experiment WHERE t.id=? FOR UPDATE OF t
@@ -114,14 +122,14 @@ class Workers {
         if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
         var row = rows.getFirst();
         if (!row.get("attempt").equals(s.attempt()) || !s.worker().equals(row.get("owner")))
-            throw new ResponseStatusException(CONFLICT, "Stale attempt");
+            throw reject(id, s);
         var hash = digest(s.evidence());
         if ("completed".equals(row.get("state"))) {
             var saved = db.queryForMap("SELECT receipt,digest FROM results WHERE trial=?", id);
-            if (!hash.equals(saved.get("digest"))) throw new ResponseStatusException(CONFLICT);
+            if (!hash.equals(saved.get("digest"))) throw reject(id, s);
             return Map.of("receipt", (UUID) saved.get("receipt"));
         }
-        if (!"running".equals(row.get("state"))) throw new ResponseStatusException(CONFLICT);
+        if (!"running".equals(row.get("state"))) throw reject(id, s);
         var request = contract.mapper.createObjectNode();
         request.set("spec", contract.parse((String) row.get("spec")));
         request.set("definition", contract.parse((String) row.get("definition")));
@@ -130,7 +138,7 @@ class Workers {
         int changed = db.update("""
             UPDATE trials SET state='completed',deadline=null WHERE id=? AND deadline>clock_timestamp()
             """, id);
-        if (changed == 0) throw new ResponseStatusException(CONFLICT, "Expired attempt");
+        if (changed == 0) throw reject(id, s);
         UUID receipt = UUID.randomUUID();
         db.update("""
             INSERT INTO results(trial,receipt,digest,evidence,metrics) VALUES(?,?,?,?::jsonb,?::jsonb)

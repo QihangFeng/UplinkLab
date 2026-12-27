@@ -1,6 +1,8 @@
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
+#include <fcntl.h>
+#include <sys/file.h>
 #include <chrono>
 #include <cstdio>
 #include <iostream>
@@ -28,10 +30,24 @@ struct Response {
 };
 
 struct Client {
-    std::string url;
+    std::vector<std::string> urls;
     std::string worker;
 
     Response post(const std::string& path, Json body) const {
+        // Never repeat an ambiguous claim. Its lease bounds the delay if the
+        // server committed the claim but the worker did not get the response.
+        for (size_t n = 0; n < urls.size(); ++n) {
+            auto reply = send(urls[current], path, body);
+            if (reply.code && reply.code < 500) return reply;
+            current = (current + 1) % urls.size();
+            if (path == "claim") break;
+        }
+        return {};
+    }
+
+    mutable size_t current = 0;
+
+    Response send(const std::string& url, const std::string& path, Json body) const {
         body["worker"] = worker;
         auto data = body.dump();
         std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(curl_easy_init(), curl_easy_cleanup);
@@ -50,6 +66,26 @@ struct Client {
         curl_slist_free_all(headers);
         return response;
     }
+};
+
+// File locks are shared by workers on this Linux host, including workers
+// talking to different schedulers. They are released on exit or SIGKILL.
+class Slot {
+    int fd = -1;
+public:
+    bool acquire(int limit) {
+        for (int index = 0; index < limit; ++index) {
+            auto path = "/tmp/uplinklab-slot-" + std::to_string(index);
+            fd = open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+            if (fd < 0) throw std::runtime_error("cannot open host slot");
+            if (!flock(fd, LOCK_EX | LOCK_NB)) return true;
+            close(fd);
+            fd = -1;
+        }
+        return false;
+    }
+
+    ~Slot() { if (fd >= 0) close(fd); }
 };
 
 class Capture {
@@ -84,6 +120,8 @@ public:
             if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent ||
                 dup2(output.fd(), STDOUT_FILENO) < 0 || dup2(events.fd(), STDERR_FILENO) < 0)
                 _exit(126);
+            // This independent kernel timer survives exec and a stalled worker.
+            alarm(spec.at("seconds").get<unsigned>() + 20);
             unsetenv("LD_LIBRARY_PATH");
             execvp(argv[0], argv.data());
             _exit(127);
@@ -149,10 +187,18 @@ void execute(const Client& api, const Json& job) {
 } // namespace
 
 int main(int argc, char** argv) try {
-    if (argc != 3) throw std::invalid_argument("usage: uplink-worker URL WORKER_ID");
+    if (argc < 3) throw std::invalid_argument("usage: uplink-worker URL WORKER_ID [OTHER_URL ...]");
+    int limit = std::getenv("UPLINK_SLOTS") ? std::stoi(std::getenv("UPLINK_SLOTS")) : 1;
+    if (limit < 1 || limit > 64) throw std::invalid_argument("invalid slot limit");
     curl_global_init(CURL_GLOBAL_DEFAULT);
-    Client api{argv[1], argv[2]};
+    Client api{{argv[1]}, argv[2]};
+    for (int i = 3; i < argc; ++i) api.urls.emplace_back(argv[i]);
     for (;;) {
+        Slot slot;
+        if (!slot.acquire(limit)) {
+            std::this_thread::sleep_for(150ms);
+            continue;
+        }
         auto reply = api.post("claim", Json::object());
         if (reply.code == 200) execute(api, Json::parse(reply.body));
         else if (reply.code == 400) throw std::runtime_error(reply.body);

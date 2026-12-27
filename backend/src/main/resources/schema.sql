@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS attempts (
     outcome text,
     PRIMARY KEY (trial, number)
 );
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS rejected_at timestamptz;
 CREATE TABLE IF NOT EXISTS results (
     trial uuid PRIMARY KEY REFERENCES trials,
     receipt uuid NOT NULL UNIQUE,

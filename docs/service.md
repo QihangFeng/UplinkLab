@@ -29,4 +29,20 @@ curl -fsS -X DELETE "$api/$id"
 
 Status includes each trial and its attempts. Results include only accepted measurements and their recomputed metrics. DELETE cancels unfinished trials and preserves completed evidence. A running worker observes cancellation on renewal or completion. The scheduler calls the Python contract on submission and result validation. The worker starts the native trial in fresh namespaces and sends raw observations back over HTTP.
 
+## Failover and host slots
+
+Start a second scheduler with the same database and a different port. Start each worker once. List its preferred scheduler first.
+
+```sh
+java -jar backend/target/scheduler-0.1.0.jar --server.port=8081
+build/uplink-worker http://127.0.0.1:8080 a http://127.0.0.1:8081
+build/uplink-worker http://127.0.0.1:8081 b http://127.0.0.1:8080
+```
+
+The default is one active trial across workers sharing the Linux account and /tmp. Use the same `UPLINK_SLOTS` value in all worker shells. Two slots allow testing overlapping execution. The cap reserves capacity before claiming work. Standalone runs bypass these locks.
+
+PostgreSQL locks an eligible trial with `FOR UPDATE SKIP LOCKED`. The default lease is 12 seconds with heartbeats every four seconds. Ownership checks use database time. A worker retries a lost result response through another scheduler. Duplicate accepted payloads get the original receipt. Mismatched owner, attempt or evidence returns HTTP 409. An ambiguous claim is left to expire. The next poll can reclaim expired work. Reported failures back off for one second per attempt. Three unsuccessful attempts exhaust a trial. If a worker dies, the kernel signals its child. An independent timer bounds the child's lifetime if the worker stalls.
+
+The takeover test pauses worker A's management process, lets B reclaim its trial, stops A's preferred scheduler and resumes A. Inspect `history` for expired and accepted attempts and a late rejection timestamp. A separate test runs two workers with a single shared slot and checks their execution intervals. These are local fault tests. Throughput scaling and the effect of host contention require separate benchmarks.
+
 For an independent check, put PostgreSQL's `initdb` and `pg_ctl` on PATH, use Python 3.11+ and run `python3 tests/service_check.py -v` as a regular user. The test owns a temporary password-protected cluster, launches the packaged application, and stops its processes on exit. Logs go under `build/`.
