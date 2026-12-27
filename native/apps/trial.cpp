@@ -13,7 +13,8 @@ void optional_number(const std::optional<T>& value) {
 }
 
 void report(const Profile& p, const Observations& samples) {
-    const auto metrics = summarize(samples.alarms);
+    const auto deadline_us = p.deadline_ms * 1000;
+    const auto metrics = summarize(samples.alarms, deadline_us);
     const auto& bytes = samples.tcp_bytes_per_second;
     const auto total = std::accumulate(bytes.begin(), bytes.end(), uint64_t{});
     const auto queue = p.link.queue == Queue::fifo ? "fifo" :
@@ -26,8 +27,8 @@ void report(const Profile& p, const Observations& samples) {
               << ", \"jitter_ms\": " << p.link.jitter_ms
               << ", \"loss_pct\": " << p.link.loss_percent
               << ",\n  \"rates_mbit_s\": [";
-    for (size_t i = 0; i < p.rates.size(); ++i)
-        std::cout << (i ? ", " : "") << p.rates[i];
+    for (size_t i = 0; i < p.rates_kbit.size(); ++i)
+        std::cout << (i ? ", " : "") << p.rates_kbit[i] / 1000.0;
     std::cout << "],\n  \"tcp_bytes_per_second\": [";
     for (size_t i = 0; i < bytes.size(); ++i)
         std::cout << (i ? ", " : "") << bytes[i];
@@ -50,13 +51,17 @@ void report(const Profile& p, const Observations& samples) {
         optional_number(alarm.received_us);
         std::cout << "}";
     }
-    std::cout << "\n  ]\n}\n";
+    // run_traffic leaves the main thread in the router namespace. Capture the
+    // installed disciplines and counters before the session is torn down.
+    std::cout << "\n  ],\n  \"qdiscs\": " << std::flush;
+    run_command({"tc", "-j", "-s", "qdisc", "show", "dev", "wan"});
+    std::cout << "}\n";
 }
 } // namespace
 
 int main(int argc, char** argv) try {
     const auto profile = parse_profile(argc, argv);
-    Session network(profile.link, profile.rates.front());
+    Session network(profile.link, profile.rates_kbit.front());
     report(profile, run_traffic(profile, network));
 } catch (const std::exception& e) {
     std::cerr << "uplink-trial: " << e.what() << '\n';

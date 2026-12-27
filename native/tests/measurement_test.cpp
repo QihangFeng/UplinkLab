@@ -17,6 +17,7 @@ int main() try {
             "missing alarms cannot have a delay or count as delivered");
 
     const auto single = summarize({{10'000, 110'000}});
+    require(summarize({{10'000, 110'000}}, 99'000).on_time == 0, "custom deadline");
     require(single.on_time == 1 && !single.jitter_us && single.p99_us == 100'000,
             "deadline is inclusive and one observation has no jitter");
 

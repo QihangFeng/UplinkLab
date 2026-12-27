@@ -34,10 +34,10 @@ void interface(const std::string& dev, const std::string& addr) {
     run_command({"ethtool", "-K", dev, "gro", "off", "gso", "off", "tso", "off"});
 }
 
-void shape(const char* action, int mbit) {
-    if (mbit <= 0) throw std::invalid_argument("rate must be positive");
+void shape(const char* action, int kbit) {
+    if (kbit <= 0) throw std::invalid_argument("rate must be positive");
     tc({"class", action, "dev", "wan", "parent", "1:", "classid", "1:1", "htb",
-        "rate", std::to_string(mbit) + "mbit", "burst", "16kb", "quantum", "15000"});
+        "rate", std::to_string(kbit) + "kbit", "burst", "16kb", "quantum", "15000"});
 }
 
 void queues(Queue type) {
@@ -102,7 +102,7 @@ void Session::enter(Node node) const {
     if (setns(nodes_[node].fd, CLONE_NEWNET) < 0) fail("enter network namespace");
 }
 
-Session::Session(const Link& link, int initial_mbit) {
+Session::Session(const Link& link, int initial_kbit) {
     // Never create named or persistent namespaces. Even SIGKILL releases the
     // network once the last process, namespace descriptor and socket are gone.
     enter(router);
@@ -118,7 +118,7 @@ Session::Session(const Link& link, int initial_mbit) {
     interface("wan", "192.0.2.5");
     run_command({"sysctl", "-q", "-w", "net.ipv4.ip_forward=1"});
     tc({"qdisc", "add", "dev", "wan", "root", "handle", "1:", "htb", "default", "1"});
-    shape("add", initial_mbit);
+    shape("add", initial_kbit);
     queues(link.queue);
 
     enter(receiver);
@@ -138,8 +138,8 @@ Session::Session(const Link& link, int initial_mbit) {
 
 Session::~Session() = default;
 
-void Session::set_rate(int mbit) const {
+void Session::set_rate(int kbit) const {
     enter(router);
-    shape("change", mbit);
+    shape("change", kbit);
 }
 } // namespace uplink

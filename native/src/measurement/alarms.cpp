@@ -5,7 +5,7 @@
 #include <stdexcept>
 
 namespace uplink {
-AlarmMetrics summarize(const std::vector<Alarm>& alarms) {
+AlarmMetrics summarize(const std::vector<Alarm>& alarms, int64_t deadline_us) {
     AlarmMetrics result;
     std::vector<int64_t> delays;
     int64_t variation = 0;

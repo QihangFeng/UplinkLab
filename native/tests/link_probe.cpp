@@ -62,7 +62,7 @@ void wait_for_server() {
 
 int main(int argc, char** argv) try {
     const auto profile = parse_profile(argc, argv);
-    Session session(profile.link, profile.rates.front());
+    Session session(profile.link, profile.rates_kbit.front());
     alarm(profile.duration().count() + 12);
 
     session.enter(Session::receiver);

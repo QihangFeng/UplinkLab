@@ -21,12 +21,12 @@ inline constexpr int alarm_port = 45000;
 class Session {
 public:
     enum Node { sender, router, receiver };
-    explicit Session(const Link& link, int initial_mbit);
+    explicit Session(const Link& link, int initial_kbit);
     ~Session();
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
     void enter(Node node) const;
-    void set_rate(int mbit) const;
+    void set_rate(int kbit) const;
 
 private:
     struct Namespace {

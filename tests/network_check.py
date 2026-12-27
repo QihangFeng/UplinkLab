@@ -90,7 +90,8 @@ class NetworkCheck(unittest.TestCase):
                 wait_for_exit(ids, children)
 
     def test_invalid_profile(self):
-        for args in (["--queue", "invalid"], ["--jitter-ms", "20"], ["--seconds", "0"]):
+        for args in (["--queue", "invalid"], ["--jitter-ms", "20"], ["--seconds", "0"],
+                     ["--rates-kbit", "23,0"], ["--rates-kbit", "1000,"], ["--deadline-ms", "1001"]):
             result = subprocess.run([PROBE, *args], text=True, capture_output=True, timeout=3)
             self.assertEqual(result.returncode, 1)
             self.assertNotIn("ready", result.stderr)

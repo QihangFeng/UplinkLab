@@ -18,6 +18,5 @@ struct AlarmMetrics {
     std::optional<double> jitter_us;
 };
 
-inline constexpr int64_t deadline_us = 100'000;
-AlarmMetrics summarize(const std::vector<Alarm>& alarms);
+AlarmMetrics summarize(const std::vector<Alarm>& alarms, int64_t deadline_us = 100'000);
 } // namespace uplink

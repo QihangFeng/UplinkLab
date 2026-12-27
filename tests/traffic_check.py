@@ -20,6 +20,8 @@ class TrafficCheck(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 data = json.loads(result.stdout)
                 self.assertEqual(data["queue"], queue)
+                kinds = {q["handle"]: q["kind"] for q in data["qdiscs"]}
+                self.assertEqual(kinds["2:"], "pfifo" if queue == "fifo" else queue)
                 self.assertEqual(data["rates_mbit_s"], [12, 4, 12])
                 series = data["tcp_bytes_per_second"]
                 self.assertEqual(len(series), 6)
