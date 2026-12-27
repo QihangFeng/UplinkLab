@@ -2,6 +2,14 @@
 
 A Linux lab for comparing queueing and bandwidth policies under changing uplink conditions. See the [project proposal](docs/PROJECT_PROPOSAL.md) for the design and later milestones.
 
+| Experiment | What to inspect |
+|---|---|
+| [Single router](#compare-policies-from-yaml) | Alarm deadlines and TCP goodput under FIFO, strict priority and DRR |
+| [Experiment service](docs/service.md) | Spring Boot, PostgreSQL, worker failover and duplicate result handling |
+| [Shared uplink](docs/gateways.md) | Two gateways, gRPC grants, fallback and a controller restart |
+
+[Engineering notes](docs/ENGINEERING_NOTES.md) document observed timing issues, failure tests and measured trade-offs.
+
 ## Build on Linux or WSL2
 
 Run the following in a Linux shell at the repository root. On Ubuntu the dependencies are a C++20 compiler, CMake 3.20+, Make, Python 3, iproute2, ethtool, procps, util-linux and iperf3. The kernel needs user and network namespaces, veth, HTB, NetEm, pfifo, PRIO, DRR and the u32 classifier.
