@@ -1,0 +1,46 @@
+# Local instructions and environment overrides
+/AGENTS.md
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local experiment outputs and service data
+/runs/
+/deploy/data/
+*.log
+
+# C++ and CMake
+/build/
+/native/build/
+/native/build-*/
+/native/out/
+cmake-build-*/
+CMakeUserPresets.json
+compile_commands.json
+*.o
+*.obj
+*.gcda
+*.gcno
+
+# Java and Maven
+/backend/target/
+*.class
+
+# Node, Vite, TypeScript and Playwright
+node_modules/
+/frontend/dist/
+/frontend/.vite/
+*.tsbuildinfo
+/frontend/coverage/
+/frontend/playwright-report/
+/frontend/test-results/
+/frontend/blob-report/
+
+# Editor and OS files
+.idea/
+.vscode/
+.vs/
+*.iml
+.DS_Store
+Thumbs.db
