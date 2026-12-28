@@ -1,116 +1,92 @@
 # UplinkLab
 
-A Linux lab for comparing queueing and bandwidth policies under changing uplink conditions. See the [project proposal](docs/PROJECT_PROPOSAL.md) for the design and later milestones.
+A device is backing up files when it needs to send an urgent alarm. If its internet connection slows down, will the alarm arrive within **100 ms**?
 
-**[Interactive replay viewer](docs/viewer.md)** · Compare two queue policies, replay a gateway outage or inspect a worker takeover. Run `npm --prefix frontend ci` followed by `npm --prefix frontend run dev` to explore the recorded trials without Linux services.
+**UplinkLab** runs that experiment on Linux. It sends alarms alongside a real TCP upload, varies the available bandwidth, and compares how different queue policies affect both alarm delivery and upload speed.
 
-| Experiment | What to inspect |
-|---|---|
-| [Single router](#compare-policies-from-yaml) | Alarm deadlines and TCP goodput under FIFO, strict priority and DRR |
-| [Experiment service](docs/service.md) | Spring Boot, PostgreSQL, worker failover and duplicate result handling |
-| [Shared uplink](docs/gateways.md) | Two gateways, gRPC grants, fallback and a controller restart |
+[Live demo](https://qihangfeng.github.io/UplinkLab/) **|** [Recorded trials](frontend/public/replays) **|** [Engineering notes](docs/ENGINEERING_NOTES.md) **|** [Project proposal](docs/PROJECT_PROPOSAL.md)
 
-[Engineering notes](docs/ENGINEERING_NOTES.md) document observed timing issues, failure tests and measured trade-offs.
+[Getting started](#getting-started) **|** [Results](#results) **|** [How it works](#how-it-works) **|** [Credits](#credits)
 
-## Build on Linux or WSL2
+[![Alarm 103 is overdue with FIFO and arrived in 12.4 ms with strict priority](docs/alarm-replay.png)](https://qihangfeng.github.io/UplinkLab/#queues)
 
-Run the following in a Linux shell at the repository root. On Ubuntu the dependencies are a C++20 compiler, CMake 3.20+, Make, Python 3, iproute2, ethtool, procps, util-linux and iperf3. The kernel needs user and network namespaces, veth, HTB, NetEm, pfifo, PRIO, DRR and the u32 classifier.
+When the link drops from 12 to 4 Mbps, alarm #103 arrives in **12.4 ms** with strict priority. In the FIFO run, the same alarm is still in transit at 143.9 ms and reaches the receiver after **242.2 ms**.
 
-If using a locally extracted Ubuntu toolchain, set these paths in the current shell first. Adjust the prefix to match the installation.
+## Getting started
+
+### 1. Follow an alarm in your browser
+
+Open the [queue replay](https://qihangfeng.github.io/UplinkLab/#queues) and click **Follow alarm #103**. The left router serves packets in arrival order. The right router gives waiting alarms priority over backup traffic. Drag the slider to follow both runs in slow motion.
+
+Choose **Back to full replay**, then **Play** to see the entire upload. Change the alarm deadline to recalculate how many alarms arrived on time. The animation uses recorded send and receive times. Packet positions between those events are illustrative.
+
+### 2. Run the viewer locally
+
+For the recorded experiments, you only need Git, Node.js 24 and npm.
 
 ```sh
-tools=/mnt/d/DevTools/UplinkLab-WSL/usr
-export PATH="$PATH:$tools/bin"
-export LD_LIBRARY_PATH="$tools/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+git clone https://github.com/QihangFeng/UplinkLab.git
+cd UplinkLab
+npm --prefix frontend ci
+npm --prefix frontend run dev
 ```
+
+Open the local URL printed by Vite. To create an offline copy, run `npm --prefix frontend run portable` and open `frontend/dist/UplinkLab.html`. See the [viewer guide](docs/viewer.md) for playback controls and local experiment submission.
+
+### 3. Run a new experiment
+
+Use a Linux or WSL2 shell at the repository root. The [Linux setup guide](docs/experiments.md#build-on-linux-or-wsl2) lists the required tools and kernel features. The Python runner needs Python 3.10+ and PyYAML 6.
 
 ```sh
 cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 4
 ctest --test-dir build --output-on-failure
-```
-
-The network tests use `unshare -Ur` to obtain capabilities inside a private user namespace. No sudo or host routing changes are needed. If namespace creation is blocked, use a Linux environment that supports unprivileged user namespaces. A failed setup exits before changing any host interface.
-
-The built `uplink-trial` executable needs no CMake or iperf3 environment. For measurements, use a fresh shell without the temporary tool paths. Loading libraries from a mounted Windows drive can add latency to each `tc` invocation. Inspect the request and acknowledgment timestamps in the events file.
-
-## Compare policies from YAML
-
-Use Python 3.10+ with PyYAML 6 (`python3-yaml` on Ubuntu). Run from the repository root after building.
-
-```sh
 python3 -m experiments run experiments/scenarios/quick.yaml
-python3 -m experiments run experiments/scenarios/fjordlink.yaml
 ```
 
-The first command runs six trials in two matched blocks. The second uses a complete 30-second [FjordLink upload](experiments/profiles/fjordlink.yaml) once per policy with a 30 ms deadline. The measured UDP throughput is a proxy for the bottleneck rate. Each trial starts a live TCP connection. The seed controls policy order only. Repeat the measured example before drawing conclusions.
+The [quick scenario](experiments/scenarios/quick.yaml) runs each of three queue policies twice. Each upload lasts six seconds, with two seconds at each rate in the 12 → 4 → 12 Mbps profile. Open `report.md` in the printed run directory to compare results. The numbered JSON files contain the original measurements.
 
-Each run prints its directory first. Substitute that path below. The report command only reads saved files.
+To try a measured rate profile, run `python3 -m experiments run experiments/scenarios/fjordlink.yaml`. The [experiment guide](docs/experiments.md#compare-policies-from-yaml) covers reruns, data validation and independent network checks.
 
-```sh
-dir=runs/REPLACE_WITH_RUN_ID
-python3 -m experiments report "$dir" | cmp - "$dir/report.md"
-python3 -m experiments rerun "$dir"
-python3 -m experiments export experiments/scenarios/quick.yaml > runs/portable.yaml
-python3 -m experiments run runs/portable.yaml
-python3 -m unittest discover -s tests
-```
+## Results
 
-The exported definition embeds the profile, including the source and window start in seconds (Unix time for FjordLink, relative time for synthetic data). Each rate lasts `stage_seconds`. Separate windows run independently. A rerun gets a new ID and records environment differences. The manifest lists trials in execution order. Trial 1 writes `1.json` and `1.events`. Checksums detect changed evidence.
+We sent one UDP alarm every 20 ms while a TCP connection continuously uploaded data. Each policy ran against the same sequence of link rates. The table shows the first repetition of each recorded scenario.
 
-The report excludes a whole window/repetition if a trial fails, a rate change takes 250 ms or more from its scheduled time, an alarm misses its 20 ms send slot, or the measurements are incomplete. Exclusions return a nonzero exit code. A late **arrival** still counts as a measured deadline miss. Each row shows one repetition so variation stays visible.
+| Scenario | Queue policy | Alarms on time | P99 alarm delay | TCP goodput |
+|---|---|---:|---:|---:|
+| [Capacity drop](frontend/public/replays/drop.json) · 100 ms deadline | FIFO | 186/300 | 276.46 ms | 8.887 Mbps |
+| | Strict priority | **300/300** | 13.14 ms | 8.887 Mbps |
+| | Deficit round robin | **300/300** | 13.71 ms | 8.887 Mbps |
+| [FjordLink](frontend/public/replays/fjordlink.json) · 30 ms deadline | FIFO | 764/1,500 | 40.00 ms | **45.288 Mbps** |
+| | Strict priority | **1,500/1,500** | 10.93 ms | 43.893 Mbps |
+| | Deficit round robin | **1,500/1,500** | 11.03 ms | 43.630 Mbps |
 
-For API submission, cancellation, PostgreSQL persistence and worker setup, see the [local service guide](docs/service.md).
+During the capacity drop experiment, strict priority delivered **114 more alarms on time** than FIFO at the same measured upload speed. On the 30-second FjordLink trace, it delivered **736 more alarms on time** while the upload averaged **1.395 Mbps less**.
 
-## Run an upload with alarms
+Lost alarms count as misses. P99 is the 99th percentile of delay among delivered alarms. TCP goodput counts payload bytes received during the upload. FIFO uses one 100-packet buffer, while the other policies split that space into two 50-packet queues. These results compare complete configurations over short runs. Buffer allocation and scheduling both affect the outcome.
 
-The C++20 trial sends a four-byte UDP sequence number every 20 ms alongside a backlogged TCP CUBIC connection. Each run uses the same 12 → 4 → 12 Mbit/s profile. This example runs each policy once, with four seconds per stage.
+## How it works
 
-```sh
-mkdir -p runs
-out=$(mktemp -d runs/trial-XXXXXX)
-for q in fifo prio drr; do
-  unshare -Ur build/uplink-trial --queue "$q" --seconds 4 \
-    > "$out/$q.json" 2> "$out/$q.events" || break
-done
-echo "$out"
-```
+### One router, two kinds of traffic
 
-Each JSON file contains the configuration, per-second TCP payload bytes, aggregate metrics and the timestamps for every alarm. Events record the two rate changes. Check the exit status and events before using a result. One run per policy can expose issues but cannot establish a reliable ranking.
+The [C++20 runner](native) creates a sender, router and receiver in separate Linux network namespaces. The route stays fixed. Linux traffic control changes the router’s outgoing rate while TCP adjusts to congestion. FIFO uses one queue, strict priority serves alarms first, and deficit round robin gives each queue a turn with a byte budget.
 
-- **Alarm delivery** uses a shared monotonic clock on one host. Delay includes endpoint scheduling. An alarm counts as on time if it arrives within 100 ms. Missing arrivals after the one-second drain period are null and count as misses.
-- **P99 delay** uses the nearest rank among delivered alarms. Jitter is the mean absolute change in delay between successive delivered alarms in send order. Undefined statistics are null.
-- **TCP goodput** counts application bytes read during the three stages, excluding connection setup and the drain period. TCP timings and packet losses may vary between runs.
+The [Python runner](experiments) reads a YAML scenario, varies the policy order and checks each trial’s timing before producing a comparison. A historical trace supplies the link rates. Each trial generates fresh TCP traffic, so the sender can respond to the queue it encounters.
 
-To check the metric calculations without Linux network privileges, run `ctest --test-dir build -LE linux --output-on-failure` after building. The full suite also checks the recorded alarm and throughput summaries against the raw samples for all three policies.
+### Two gateways sharing one link
 
-## Check the network independently
+In the [gateway replay](https://qihangfeng.github.io/UplinkLab/#gateways), two clients upload through separate gateways. When the provider drops to 8 Mbps, fixed limits of 6 Mbps each still allow 12 Mbps in total. The coordinated gateways report demand over gRPC and apply short-lived bandwidth grants from a controller.
 
-```text
-sender                 router                      receiver
-192.0.2.2  -- NetEm --> lan .1 | wan .5 -- HTB --> 192.0.2.6
-```
+Click **Watch the outage**. When the controller stops renewing grants, each gateway falls back to 1 Mbps. After the restart, their combined limit returns to 8 Mbps. The [gateway guide](docs/gateways.md) explains how the controller reallocates capacity and how gateways reject stale grants.
 
-The three nodes live in anonymous network namespaces. NetEm applies delay, jitter and loss to the outbound sender link. The router shapes forward traffic on its WAN interface. Reverse traffic is unshaped. A single invocation owns the whole topology. The kernel releases the namespaces on exit, including when the process is killed.
+### Two workers finishing the same trial
 
-```sh
-mkdir -p runs
-unshare -Ur build/link-probe --queue fifo --seconds 4 \
-  > runs/probe.json 2> runs/probe.events
-```
+The [Spring Boot scheduler](backend) stores experiments and worker leases in PostgreSQL. In the [worker recovery test](https://qihangfeng.github.io/UplinkLab/#recovery), we pause worker A until its lease expires. Worker B takes over and finishes the trial. When A resumes, the scheduler rejects its late result. The [recording](frontend/public/replays/recovery.json) shows two attempts and one accepted result.
 
-The probe runs a private one-shot iperf3 server and one continuous TCP upload. Read `intervals[].sum.bits_per_second` in the receiver JSON. The rate starts at 12 Mbit/s, drops to 4 and returns to 12. The events file records each update's target time in seconds and its request and acknowledgment times in microseconds relative to the start of the profile.
+The [local service guide](docs/service.md) covers the scheduler and workers. The public [React, TypeScript and D3 viewer](frontend/src) replays saved measurements. Running new experiments requires the local lab.
 
-| Option | Default | Meaning |
-| --- | --- | --- |
-| `--seconds` | 4 | Duration of each stage, from 1 to 60 seconds |
-| `--rates-kbit` | 12000,4000,12000 | 1–300 comma-separated positive integer rates in kbit/s, up to 1800 seconds total |
-| `--deadline-ms` | 100 | Alarm deadline for uplink-trial, from 1 to 1000 ms |
-| `--queue` | fifo | `fifo`, `prio` (strict priority) or `drr` (equal 1,500-byte quanta) |
-| `--delay-ms` | 10 | Forward delay, from 0 to 500 ms |
-| `--jitter-ms` | 0 | Delay variation, no larger than the delay |
-| `--loss-pct` | 0 | Random packet loss in whole percent, from 0 to 100 |
+## Credits
 
-FIFO has a 100-packet limit. The two-class policies each have two 50-packet queues. UDP destination port 45000 identifies alarms. All other traffic uses the second queue. The probe sends only TCP traffic. Extreme loss can prevent TCP setup.
+UplinkLab provides the experiment runner, gateway coordination, worker recovery and interactive replay. The queue disciplines come from Linux traffic control.
 
-The default network check allows 250 ms for rate updates and 25% deviation from each rate in steady receiver intervals. This is a smoke test. TCP startup, headers, buffering and iperf3 reporting granularity affect measured application throughput. The check also kills active probes to verify that their endpoints release the isolated networks.
+The [FjordLink dataset](https://doi.org/10.1145/3748749.3749085) by Birkan Denizer, Nils Dohse and Olaf Landsiedel (2025) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We rounded 30 one-second UDP upload measurements to kbit/s and used them as a proxy for available bandwidth. The [profile](experiments/profiles/fjordlink.yaml) records the source file, checksum and conversion.
