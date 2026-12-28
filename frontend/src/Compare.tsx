@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowLeftRight,
+  CirclePlay,
   Clock3,
   Lightbulb,
   Minus,
@@ -11,7 +12,8 @@ import {
 } from 'lucide-react'
 import { Chart } from './Chart'
 import type { Point } from './Chart'
-import { blockId, delay, flowOf, format, installed, names, summarize } from './model'
+import { alarmClip, blockId, delay, flowOf, format, installed, names, summarize } from './model'
+import { GatewayReplay, QueueReplay } from './NetworkReplay'
 import type { Batch, Span, Trial } from './model'
 import { Player, useClock } from './Player'
 import type { Clock } from './Player'
@@ -34,6 +36,7 @@ function Policy({
   deadline,
   clock,
   gateway,
+  focus,
 }: {
   trial: Trial
   options: string[]
@@ -43,6 +46,7 @@ function Policy({
   deadline: number
   clock: Clock
   gateway: number
+  focus?: number
 }) {
   const flow = flowOf(trial, gateway)
   const range = clock.range
@@ -72,97 +76,144 @@ function Policy({
   const current = installed(flow, initial ?? 0, clock.time)
   const maxDelay = useMemo(
     () =>
-      alarms.reduce((max, [t, v]) => (t >= range[0] && t < range[1] ? Math.max(max, v ?? 0) : max), 1),
+      alarms.reduce(
+        (max, [t, v]) => (t >= range[0] && t < range[1] ? Math.max(max, v ?? 0) : max),
+        1,
+      ),
     [alarms, range],
   )
   const now = Math.min(range[1] - 1, Math.floor(clock.time))
-  const sample = alarms[Math.min(range[1] * 50 - 1, Math.round(clock.time * 50))]?.[1]
+  const highlight =
+    focus == null ? undefined : alarms[flow.alarms.findIndex((a) => a.seq === focus)]
+  const sample = highlight
+    ? highlight[1]
+    : alarms[Math.min(range[1] * 50 - 1, Math.round(clock.time * 50))]?.[1]
   return (
     <article className={'policy side' + side} data-testid={'policy-' + side}>
-      <div className="policy-head">
-        <span className="dot" />
-        <select
-          aria-label={side === 0 ? 'Left policy' : 'Right policy'}
-          value={trial.policy}
-          onChange={(e) => change(e.target.value)}
-          style={{ width: 'auto' }}
-        >
-          {options.map((id) => (
-            <option value={id} key={id}>
-              {names[id]}
-            </option>
-          ))}
-        </select>
-        <span className="head-end">
-          {metrics.late} late <i /> {metrics.lost} lost
-        </span>
-      </div>
-      <div className="metrics">
-        <div>
-          On time
-          <strong>
-            {format(metrics.percent, 2)}
-            <small>%</small>
-          </strong>
-        </div>
-        <div>
-          P99 delay
-          <strong>
-            {format(metrics.p99, 2)} <small>ms</small>
-          </strong>
-        </div>
-        <div>
-          TCP goodput
-          <strong>
-            {format(metrics.goodput, 3)} <small>Mbps</small>
-          </strong>
-        </div>
-      </div>
-      <div className="plot-head">
-        Alarm delay <span>{sample == null ? 'Lost' : format(sample, 1) + ' ms'}</span>
-        <small className="target">
-          <i />
-          {deadline} ms deadline{deadline > maxDelay * 1.24 && ' ↑'}
-        </small>
-      </div>
-      <Chart
-        clock={clock}
-        points={alarms}
-        height={127}
-        max={maxDelay * 1.025}
-        deadline={deadline}
-        label={names[trial.policy] + ' alarm delay'}
-      />
-      <div className="plot-head">
-        TCP goodput <span>{format(flow.tcp_bytes_per_second[now] * 8e-6, 2)} Mbps</span>
-        <small className="capacity">
-          <i />
-          {format(rates[now], 2)} Mbps capacity
-        </small>
-      </div>
-      <Chart
-        clock={clock}
-        points={bytes}
-        rates={profile}
-        limits={limits}
-        height={89}
-        max={Math.max(
-          ...rates,
-          ...flow.tcp_bytes_per_second.map((n) => n * 8e-6),
-          (initial ?? 0) / 1000,
-        )}
-        label={names[trial.policy] + ' TCP goodput'}
-      />
-      {initial && (
-        <div className="grant">
-          <span className="line" />
-          Limit {format(current.limit, 2)} Mbps
-          <span className={current.fallback ? 'fallback' : ''}>
-            {current.fallback ? 'Fallback' : trial.policy === 'fixed_caps' ? 'Static' : 'Coordinated'}
+      <div className="stage">
+        <div className="policy-head">
+          <span className="dot" />
+          <select
+            aria-label={side === 0 ? 'Left policy' : 'Right policy'}
+            value={trial.policy}
+            onChange={(e) => change(e.target.value)}
+            style={{ width: 'auto' }}
+          >
+            {options.map((id) => (
+              <option value={id} key={id}>
+                {names[id]}
+              </option>
+            ))}
+          </select>
+          <span className="head-end">
+            {trial.raw.gateways
+              ? 'Gateway ' + (gateway === 0 ? 'A' : 'B') + ' charts'
+              : trial.policy === 'fifo'
+                ? 'First in, first out'
+                : trial.policy === 'prio'
+                  ? 'Alarms first'
+                  : 'Take turns'}
           </span>
-          <span>{gateway === 0 && clock.time < 3 ? 'Light demand' : 'Backlogged'}</span>
         </div>
-      )}
+        {trial.raw.gateways ? (
+          <GatewayReplay trial={trial} time={clock.time} capacity={rates[now]} selected={gateway} />
+        ) : (
+          <QueueReplay
+            trial={trial}
+            time={clock.time}
+            capacity={rates[now]}
+            deadline={deadline}
+            focus={focus}
+          />
+        )}
+      </div>
+      <div className="results">
+        <div className="interval">
+          <strong>
+            {names[trial.policy]} · {range[0]}–{range[1]} s
+          </strong>
+          <span>
+            {metrics.late} late · {metrics.lost} lost
+          </span>
+        </div>
+        <div className="metrics">
+          <div>
+            On time
+            <strong>
+              {format(metrics.percent, 2)}
+              <small>%</small>
+            </strong>
+          </div>
+          <div>
+            P99 delay
+            <strong>
+              {format(metrics.p99, 2)} <small>ms</small>
+            </strong>
+          </div>
+          <div>
+            TCP goodput
+            <strong>
+              {format(metrics.goodput, 3)} <small>Mbps</small>
+            </strong>
+          </div>
+        </div>
+        <div className="plot-head">
+          Alarm delay <span>{sample == null ? 'Lost' : format(sample, 1) + ' ms'}</span>
+          <small className="target">
+            <i />
+            {deadline} ms deadline{deadline > maxDelay * 1.24 && ' ↑'}
+          </small>
+        </div>
+        <p className="explain">
+          {highlight
+            ? 'The dot marks alarm #' + focus + ' at its send time.'
+            : 'Each point shows how long one alarm took to arrive.'}
+        </p>
+        <Chart
+          clock={clock}
+          points={alarms}
+          highlight={highlight}
+          height={127}
+          max={maxDelay * 1.025}
+          deadline={deadline}
+          label={names[trial.policy] + ' alarm delay'}
+        />
+        <div className="plot-head">
+          TCP goodput <span>{format(flow.tcp_bytes_per_second[now] * 8e-6, 2)} Mbps</span>
+          <small className="capacity">
+            <i />
+            {format(rates[now], 2)} Mbps capacity
+          </small>
+        </div>
+        <p className="explain">Backup data received each second, compared with link capacity.</p>
+        <Chart
+          clock={clock}
+          points={bytes}
+          rates={profile}
+          limits={limits}
+          height={89}
+          max={Math.max(
+            ...rates,
+            ...flow.tcp_bytes_per_second.map((n) => n * 8e-6),
+            (initial ?? 0) / 1000,
+          )}
+          label={names[trial.policy] + ' TCP goodput'}
+        />
+        {initial && (
+          <div className="grant">
+            <span className="line" />
+            Limit {format(current.limit, 2)} Mbps
+            <span className={current.fallback ? 'fallback' : ''}>
+              {current.fallback
+                ? 'Fallback'
+                : trial.policy === 'fixed_caps'
+                  ? 'Static'
+                  : 'Coordinated'}
+            </span>
+            <span>{gateway === 0 && clock.time < 3 ? 'Light demand' : 'Backlogged'}</span>
+          </div>
+        )}
+      </div>
     </article>
   )
 }
@@ -182,9 +233,9 @@ function Evidence({ batch, trials }: { batch: Batch; trials: Trial[] }) {
       <summary>Run details and data</summary>
       <div>
         <p>
-          Delivery includes every alarm sent in the selected interval. Missing arrivals count as misses.
-          P99 uses delivered alarms only. TCP goodput counts received payload bytes in whole seconds.
-          Delay axes scale independently. An upward arrow marks a deadline above the plot.
+          Delivery includes every alarm sent in the selected interval. Missing arrivals count as
+          misses. P99 uses delivered alarms only. TCP goodput counts received payload bytes in whole
+          seconds. Delay axes scale independently. An upward arrow marks a deadline above the plot.
         </p>
         <p>{batch.definition.link_profile.source}</p>
         {trials.map((t) => (
@@ -218,7 +269,7 @@ export function Compare({
   const [block, setBlock] = useState(blocks[0])
   const [deadline, setDeadline] = useState(batch.definition.alarm_deadline_ms)
   const [gateway, setGateway] = useState(1)
-  const group = batch.trials.filter((t) => blockId(t) === block)
+  const group = useMemo(() => batch.trials.filter((t) => blockId(t) === block), [batch, block])
   const options = batch.definition.allocation_policies ?? batch.definition.queue_policies!
   const [pair, setPair] = useState(
     [options[0], options[shared ? options.length - 1 : 1]].filter(Boolean),
@@ -230,7 +281,21 @@ export function Compare({
     [trace],
   )
   const duration = rates.length
-  const clock = useClock(duration, Math.min(duration / 2, shared ? 5.8 : 2.8))
+  const clock = useClock(duration, shared ? Math.min(duration / 2, 5.8) : 0, 0.5)
+  const clip = useMemo(() => {
+    if (!shared) return alarmClip(group, rates)
+    const events = group.find((trial) => trial.raw.controller?.length)?.raw.controller
+    const stop = events?.find((e) => e.kind === 'stopped')
+    const restart = events?.find((e) => e.kind === 'restarted')
+    if (stop && restart)
+      return {
+        bounds: [
+          Math.max(0, Math.floor(stop.us / 1e6) - 0.5),
+          Math.min(duration, Math.floor(restart.us / 1e6) + 0.75),
+        ] as Span,
+        seq: undefined,
+      }
+  }, [group, rates, shared, duration])
   const [start, end] = clock.range
   const zoomed = start !== 0 || end !== duration
   const stats = useMemo(
@@ -240,6 +305,11 @@ export function Compare({
   const [a, b] = stats
   const difference = b ? b.onTime - a.onTime : 0
   const bucket = Math.min(duration - 1, Math.floor(clock.time))
+  const rate = rates[bucket]
+  const previous = rates
+    .slice(0, bucket)
+    .reverse()
+    .find((value) => value !== rate)
   const event = trials
     .flatMap((t) => t.raw.controller ?? [])
     .sort((a, b) => a.us - b.us)
@@ -345,14 +415,62 @@ export function Compare({
           </div>
         </div>
         <Player clock={clock} />
+        <div className="story">
+          {clip && !zoomed && (
+            <button
+              onClick={() =>
+                clock.clip
+                  ? clock.zoom([0, duration])
+                  : clock.watch(clip.bounds, shared ? 0.25 : 0.04)
+              }
+            >
+              <CirclePlay />
+              {clock.clip
+                ? 'Back to full replay'
+                : shared
+                  ? 'Watch the outage'
+                  : 'Follow alarm #' + clip.seq}
+            </button>
+          )}
+          {shared ? (
+            <span>Colored streams show uploads. Purple pulses mark applied grants.</span>
+          ) : (
+            <span>
+              <i className="backup" />
+              Backup <i className="alarm" />
+              Alarm <i className="overdue" />
+              Overdue
+            </span>
+          )}
+          <small>Recorded timing · Illustrative motion</small>
+        </div>
       </section>
-      {shared && (
+      {shared ? (
         <div className="status">
           <b>{clock.time < 3 ? 'A sends 2 Mbps' : 'Both gateways busy'}</b>
-          <span>Provider {format(rates[Math.min(duration - 1, Math.floor(clock.time))], 2)} Mbps</span>
+          <span>
+            Provider {format(rates[Math.min(duration - 1, Math.floor(clock.time))], 2)} Mbps
+          </span>
           {batch.definition.controller_fault !== 'none' && (
             <span>Injected restart · {event?.kind ?? 'scheduled at 5 s'}</span>
           )}
+        </div>
+      ) : (
+        <div className="status">
+          <b>
+            {previous == null ? 'Upload' : previous > rate ? 'Link slows' : 'Link speeds up'} ·{' '}
+            {previous != null && format(previous, 2) + ' → '}
+            {format(rate, 2)} Mbps
+          </b>
+          <span>
+            {clock.time === duration
+              ? 'Final counts include alarms received after the upload ended.'
+              : clock.clip
+                ? 'Watch one alarm in slow motion. It turns red if it misses the ' +
+                  deadline +
+                  ' ms deadline.'
+                : 'One alarm every 20 ms. Each has ' + deadline + ' ms to arrive.'}
+          </span>
         </div>
       )}
       <div className="comparisons">
@@ -367,6 +485,7 @@ export function Compare({
             rates={rates}
             clock={clock}
             deadline={deadline}
+            focus={clock.clip ? clip?.seq : undefined}
           />
         ))}
         {b && (
@@ -417,7 +536,11 @@ export function Compare({
               {names[pair[0]]} ({b.onTime} vs. {a.onTime} of {a.sent}).{' '}
               {format(b.goodput, 3) === format(a.goodput, 3)
                 ? 'Both averaged ' + format(a.goodput, 3) + ' Mbps of TCP goodput.'
-                : 'TCP goodput was ' + format(b.goodput, 3) + ' vs. ' + format(a.goodput, 3) + ' Mbps.'}
+                : 'TCP goodput was ' +
+                  format(b.goodput, 3) +
+                  ' vs. ' +
+                  format(a.goodput, 3) +
+                  ' Mbps.'}
             </>
           ) : (
             <>

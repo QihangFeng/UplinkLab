@@ -60,9 +60,52 @@ export const names: Record<string, string> = {
 }
 
 export const blockId = (t: Trial) => t.window + ' · ' + t.repetition
-export const flowOf = (t: Trial, gateway: number): Flow => t.raw.gateways?.[gateway] ?? (t.raw as Flow)
+export const flowOf = (t: Trial, gateway: number): Flow =>
+  t.raw.gateways?.[gateway] ?? (t.raw as Flow)
 export function delay(a: Alarm) {
   return a.received_us == null ? null : (a.received_us - a.sent_us) / 1000
+}
+
+// Keep the same sequence across matched runs, even when the viewer swaps policies.
+export function alarmClip(trials: Trial[], rates: number[]) {
+  const drop = rates.findIndex((rate, i) => i > 0 && rate < rates[i - 1])
+  if (drop < 0) return
+  const flows = trials.map((t) => flowOf(t, 0))
+  const candidate = flows[0].alarms.find((a) => a.sent_us >= drop * 1e6 + 60000)
+  if (!candidate) return
+  const alarms = flows.map((f) => f.alarms.find((a) => a.seq === candidate.seq))
+  if (alarms.some((a) => a?.received_us == null)) return
+  const start = Math.floor(Math.min(...alarms.map((a) => a!.sent_us)) / 1000) - 20
+  const end = Math.ceil(Math.max(...alarms.map((a) => a!.received_us!)) / 1000) + 30
+  if (end > rates.length * 1000) return
+  return { seq: candidate.seq, bounds: [start / 1000, end / 1000] as Span }
+}
+
+export function alarmFrame(alarms: Alarm[], time: number, deadline: number, focus?: number) {
+  const now = Math.round(time * 1e6)
+  let last: Alarm | undefined
+  let onTime = 0
+  let received = 0
+  const moving = []
+  for (const alarm of alarms) {
+    if (alarm.sent_us > now || (focus !== undefined && alarm.seq !== focus)) continue
+    const arrival = alarm.received_us
+    if (arrival === null) continue // No path or time of loss was recorded.
+    if (arrival <= now) {
+      received++
+      if (!last || arrival > last.received_us!) last = alarm
+      if (arrival - alarm.sent_us <= deadline * 1000) onTime++
+    } else {
+      const elapsed = now - alarm.sent_us
+      moving.push({
+        seq: alarm.seq,
+        elapsed: elapsed / 1000,
+        progress: elapsed / (arrival - alarm.sent_us),
+        overdue: elapsed > deadline * 1000,
+      })
+    }
+  }
+  return { last, moving, onTime, received }
 }
 
 // Whole-second, half-open windows match the receiver's byte buckets.
@@ -96,17 +139,22 @@ export function installed(flow: Flow, initial: number, time: number) {
   const active = flow.decisions
     ?.filter((d) => d.kind !== 'rejected' && d.applied_us <= time * 1e6)
     .at(-1)
-  return { limit: (active?.installed_kbit ?? initial) / 1000, fallback: active?.kind === 'fallback' }
+  return {
+    limit: (active?.installed_kbit ?? initial) / 1000,
+    fallback: active?.kind === 'fallback',
+  }
 }
 
 export async function fixture<T>(name: string, signal?: AbortSignal): Promise<T> {
   const embedded = document.getElementById('replay-' + name)?.textContent
   const data = embedded
     ? JSON.parse(embedded)
-    : await fetch(import.meta.env.BASE_URL + 'replays/' + name + '.json', { signal }).then((res) => {
-        if (!res.ok) throw new Error('Replay unavailable')
-        return res.json()
-      })
+    : await fetch(import.meta.env.BASE_URL + 'replays/' + name + '.json', { signal }).then(
+        (res) => {
+          if (!res.ok) throw new Error('Replay unavailable')
+          return res.json()
+        },
+      )
   if (data.schema_version !== 1) throw new Error('Unknown replay version')
   return data
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { delay, flowOf, installed, summarize } from './model'
+import { alarmClip, alarmFrame, delay, flowOf, installed, summarize } from './model'
 import type { Batch, Flow } from './model'
 
 function recording(name: string): Batch {
@@ -26,9 +26,18 @@ describe('measurement contract', () => {
       p99: 101,
       goodput: 1,
     })
-    expect(summarize(example, [1, 2], 100)).toMatchObject({ sent: 1, percent: 100, p99: 0, goodput: 0 })
+    expect(summarize(example, [1, 2], 100)).toMatchObject({
+      sent: 1,
+      percent: 100,
+      p99: 0,
+      goodput: 0,
+    })
     expect(delay(example.alarms[1])).toBeNull()
-    expect(summarize(example, [2, 3], 100)).toMatchObject({ percent: null, p99: null, goodput: null })
+    expect(summarize(example, [2, 3], 100)).toMatchObject({
+      percent: null,
+      p99: null,
+      goodput: null,
+    })
   })
   it('matches every exported single-router trial against its native summary', () => {
     for (const name of ['drop', 'fjordlink']) {
@@ -52,6 +61,31 @@ describe('measurement contract', () => {
         expect(stats.goodput).toBeCloseTo(raw.tcp_goodput_mbit_s, 3)
       }
     }
+  })
+  it('uses recorded send and arrival times without inventing a trajectory for a loss', () => {
+    const frame = (time: number) => alarmFrame(example.alarms, time, 100)
+    expect(frame(0.039).moving.map((a) => a.seq)).toEqual([0])
+    expect(frame(0.1)).toMatchObject({
+      received: 1,
+      onTime: 1,
+      moving: [{ seq: 2, overdue: false }],
+    })
+    expect(frame(0.14).moving[0].overdue).toBe(false)
+    expect(frame(0.140001).moving[0].overdue).toBe(true)
+    expect(frame(0.141)).toMatchObject({ received: 2, onTime: 1, moving: [] })
+  })
+  it('follows one matched alarm through the drop with both arrivals inside the clip', () => {
+    const trials = recording('drop').trials.filter((t) => t.repetition === 1)
+    const clip = alarmClip(trials, [12, 12, 4, 4, 12, 12])!
+    expect(clip.seq).toBe(103)
+    for (const trial of trials) {
+      const alarms = flowOf(trial, 0).alarms
+      const frame = (t: number) => alarmFrame(alarms, t, 100, clip.seq)
+      expect(frame(clip.bounds[0])).toMatchObject({ received: 0, moving: [] })
+      expect(frame(2.2).received).toBe(trial.policy === 'fifo' ? 0 : 1)
+      expect(frame(clip.bounds[1]).last?.seq).toBe(103)
+    }
+    expect(alarmClip(trials, [12, 12])).toBeUndefined()
   })
   it('keeps both gateway streams separate and recognizes fallback', () => {
     const trial = recording('shared').trials.find((t) => t.policy === 'weighted_demand')!

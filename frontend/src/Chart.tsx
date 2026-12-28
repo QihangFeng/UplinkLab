@@ -79,7 +79,13 @@ const Trace = memo(function Trace(plot: Plot) {
         d={path.curve(curve)(visible) ?? ''}
       />
       {rates && (
-        <path stroke="#72849a" strokeDasharray="5 4" strokeWidth="1.6" fill="none" d={outline(rates)} />
+        <path
+          stroke="#72849a"
+          strokeDasharray="5 4"
+          strokeWidth="1.6"
+          fill="none"
+          d={outline(rates)}
+        />
       )}
       {limits && <path stroke="#8b5cf6" strokeWidth="1.7" fill="none" d={outline(limits)} />}
       {deadline && deadline <= y.domain()[1] && (
@@ -110,8 +116,9 @@ const Trace = memo(function Trace(plot: Plot) {
 export function Chart({
   clock,
   label,
+  highlight,
   ...data
-}: Omit<Plot, 'range' | 'width'> & { clock: Clock; label: string }) {
+}: Omit<Plot, 'range' | 'width'> & { clock: Clock; label: string; highlight?: Point }) {
   const ref = useRef<SVGSVGElement>(null)
   const [width, resize] = useState(480)
   const [drag, setDrag] = useState<Span | null>(null)
@@ -124,9 +131,13 @@ export function Chart({
   const { x, y } = axes(plot)
   const position = (e: PointerEvent<SVGSVGElement>) =>
     x.invert(e.clientX - e.currentTarget.getBoundingClientRect().left)
-  const value = data.deadline
-    ? data.points[Math.min(clock.range[1] * 50 - 1, Math.round(clock.time * 50))]?.[1]
-    : data.points[Math.min(data.points.length - 1, Math.floor(clock.time - clock.range[0]) * 2)]?.[1]
+  const value = highlight
+    ? highlight[1]
+    : data.deadline
+      ? data.points[Math.min(clock.range[1] * 50 - 1, Math.round(clock.time * 50))]?.[1]
+      : data.points[
+          Math.min(data.points.length - 1, Math.floor(clock.time - clock.range[0]) * 2)
+        ]?.[1]
   return (
     <svg
       className="chart"
@@ -164,7 +175,7 @@ export function Chart({
       />
       {value != null && (
         <circle
-          cx={x(clock.time)}
+          cx={x(highlight?.[0] ?? clock.time)}
           cy={y(value)}
           r="4.5"
           fill="currentColor"

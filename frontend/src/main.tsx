@@ -15,15 +15,17 @@ const sections = [
     key: 'queues',
     name: 'Queue policies',
     icon: Layers3,
-    title: 'Queue policy replay',
-    intro: 'Compare alarm delivery and TCP goodput as uplink capacity changes.',
+    title: 'Can an alarm beat a busy upload?',
+    intro:
+      'A device sends urgent alarms while backing up files. Watch how the router decides which packets go first.',
   },
   {
     key: 'gateways',
     name: 'Gateways',
     icon: Network,
-    title: 'Shared uplink replay',
-    intro: 'See how two gateways share bandwidth as demand shifts and the controller restarts.',
+    title: 'Who gets the bandwidth?',
+    intro:
+      'Two gateways share one internet connection. Compare fixed limits with a controller that adjusts each gateway’s share.',
   },
   {
     key: 'recovery',
@@ -117,13 +119,6 @@ function App() {
             <h1>{page.title}</h1>
             <p>{page.intro}</p>
           </div>
-          {page.key === 'queues' && (
-            <img
-              className="network"
-              src="./network.svg"
-              alt="Sender connected through a rate-limited router to a receiver"
-            />
-          )}
         </div>
         {page.key === 'lab' && Lab ? (
           <Suspense fallback="Loading…">

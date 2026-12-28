@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { Play, Pause, RotateCcw } from 'lucide-react'
 import type { Span } from './model'
 
-export function useClock(duration: number, initial = 0) {
+export function useClock(duration: number, initial = 0, defaultSpeed = 1) {
   const [range, setRange] = useState<Span>([0, duration])
   const [time, move] = useState(initial)
   const [playing, play] = useState(false)
-  const [speed, setSpeed] = useState(1)
-  const [start, end] = range
+  const [speed, setSpeed] = useState(defaultSpeed)
+  // A short clip changes playback only. Chart statistics still use whole seconds.
+  const [clip, setClip] = useState<Span>()
+  const [start, end] = clip ?? range
   useEffect(() => {
     if (!playing) return
     let previous = performance.now()
@@ -24,31 +26,37 @@ export function useClock(duration: number, initial = 0) {
   }, [time, end])
   function seek(t: number) {
     play(false)
-    move(Math.max(start, Math.min(end, t)))
+    if (clip && (t < start || t > end)) {
+      setClip(undefined)
+      setSpeed(defaultSpeed)
+    }
+    move(Math.max(range[0], Math.min(range[1], t)))
   }
   function zoom(next: Span) {
     play(false)
+    if (clip) setSpeed(defaultSpeed)
+    setClip(undefined)
     setRange(next)
     move(next[0])
+  }
+  function watch(bounds: Span, rate: number) {
+    setClip(bounds)
+    move(bounds[0])
+    setSpeed(rate)
+    play(true)
   }
   function toggle() {
     if (time >= end) move(start)
     play(!playing)
   }
-  return { time, range, speed, playing, setSpeed, seek, toggle, zoom }
+  return { time, range, clip, watch, speed, playing, setSpeed, seek, toggle, zoom }
 }
 export type Clock = ReturnType<typeof useClock>
 
 export function Player({ clock }: { clock: Clock }) {
-  const {
-    playing,
-    time,
-    range: [start, end],
-    speed,
-    seek,
-    toggle,
-    setSpeed,
-  } = clock
+  const { playing, time, speed, seek, toggle, setSpeed } = clock
+  const [start, end] = clock.clip ?? clock.range
+  const precision = clock.clip ? 3 : 2
   return (
     <div className="player">
       <button className="primary" onClick={toggle}>
@@ -79,10 +87,10 @@ export function Player({ clock }: { clock: Clock }) {
         }}
       />
       <span className="timestamp">
-        <b>{time.toFixed(2)}</b> / {end.toFixed(2)} s
+        <b>{time.toFixed(precision)}</b> / {end.toFixed(precision)} s
       </span>
       <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
-        {[0.25, 0.5, 1, 2].map((n) => (
+        {(clock.clip ? [0.04, 0.1, 0.25, 0.5, 1, 2] : [0.25, 0.5, 1, 2]).map((n) => (
           <option key={n} value={n}>
             {n}×
           </option>
