@@ -1,4 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <rect width="40" height="40" rx="11" fill="#2563eb"/>
-  <path d="M9 26v-5m7 5V14m7 12V9m-5 5 5-5 6 6M9 31h21" fill="none" stroke="#fff" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <title>UplinkLab</title>
+  <defs>
+    <linearGradient id="blue" x1="8" y1="0" x2="36" y2="48" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3278ff"/>
+      <stop offset="1" stop-color="#1846d6"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="13" fill="url(#blue)"/>
+  <path d="M12 15v11a10 10 0 0 0 20 0V11m-7 7 7-7 7 7" stroke="white" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="12" cy="14" r="6" fill="#60ffda" stroke="#2966ed" stroke-width="2.25"/>
 </svg>
