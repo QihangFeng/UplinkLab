@@ -10,18 +10,21 @@ const rule: Record<string, string> = {
   drr: 'The queues take turns sending a budget of bytes.',
 }
 
-// Compress large rates so fast streams still look like forward motion.
-// Integrate receiver samples so scrubbing restores the same animation frame.
-// Dashes represent a stream, never individual TCP packets.
+// One dash passes a point per MB of TCP payload on every route. Keep the
+// pitch fixed so both speed and dash frequency scale with receiver goodput.
+const pitch = 32
+const dash = 14
+
 function useDistance(flow: Flow, time: number) {
   const bytes = flow.tcp_bytes_per_second
-  const distance = useMemo(() => {
+  // Integrate from the start so seeking and playing produce the same frame.
+  const cumulative = useMemo(() => {
     const total = [0]
-    for (const b of bytes) total.push(total.at(-1)! + Math.sqrt(b * 8e-6))
+    for (const b of bytes) total.push(total.at(-1)! + b)
     return total
   }, [bytes])
   const i = Math.min(bytes.length - 1, Math.floor(time))
-  return distance[i] + (time - i) * (distance[i + 1] - distance[i])
+  return ((cumulative[i] + (time - i) * bytes[i]) / 1_000_000) * pitch
 }
 
 function Stream({
@@ -46,8 +49,8 @@ function Stream({
           d={path}
           stroke={color}
           strokeWidth="6"
-          strokeDasharray="9 13"
-          strokeDashoffset={-offset * 22}
+          strokeDasharray={`${dash} ${pitch - dash}`}
+          strokeDashoffset={-offset}
         />
       )}
     </g>
@@ -96,20 +99,23 @@ export function QueueReplay({
         ? 'In transit'
         : 'Ready'
   const shown = ms ?? current?.elapsed
-  // A visual cue for link pressure, not a measurement of router occupancy.
-  // Close the gaps between backup packets as the configured rate falls.
+  // Widen the blocks to suggest congestion without changing their speed.
   const peak = useMemo(() => Math.max(...rates), [rates])
   const bucket = Math.min(Math.floor(time), rates.length - 1)
   const previous = rates[Math.max(0, bucket - 1)]
   const rate = previous + (capacity - previous) * Math.min(1, (time - bucket) * 4)
-  const gap = 13 + (18 * rate) / peak
+  const width = dash + 15 * (1 - rate / peak)
   const distance = useDistance(flow, time)
   const positions = moving.map((a) => alarmPosition(a.progress))
-  const packets = Array.from({ length: 14 }, (_, i) => 310 - (i + 1 - (distance % 1)) * gap).filter(
-    (x) =>
-      x >= 145 &&
-      (separate || positions.every((alarm) => Math.abs(x - alarm) > (single ? 19 : 14))),
-  )
+  // Align block centers with the stream, including the bend into the second queue.
+  const bend = separate ? Math.hypot(40, 26) - 40 : 0
+  const first = 56 + dash / 2 - bend + (distance % pitch)
+  const clearance = width / 2 + (single ? 13 : 8)
+  const packets = []
+  for (let x = first; x < 317 + width / 2; x += pitch) {
+    if (x + width / 2 <= 137) continue
+    if (separate || positions.every((alarm) => Math.abs(x - alarm) > clearance)) packets.push(x)
+  }
   const slow = capacity < peak
   return (
     <div className="scene">
@@ -162,19 +168,22 @@ export function QueueReplay({
           strokeWidth="2.5"
         />
         <rect x="136" y={y - 14} width="182" height="28" rx="7" fill="#eff5ff" stroke="#abc3e4" />
-        {flow.tcp_bytes_per_second[bucket] > 0 &&
-          packets.map((x, i) => (
-            <rect
-              key={i}
-              className="packet"
-              x={x - 6}
-              y={y - 7}
-              width="12"
-              height="14"
-              rx="3"
-              fill="#5489de"
-            />
-          ))}
+        {flow.tcp_bytes_per_second[bucket] > 0 && (
+          <svg x="137" y={y - 13} width="180" height="26" overflow="hidden">
+            {packets.map((x, i) => (
+              <rect
+                key={i}
+                className="packet"
+                x={x - 137 - width / 2}
+                y="6"
+                width={width}
+                height="14"
+                rx="3"
+                fill="#5489de"
+              />
+            ))}
+          </svg>
+        )}
         {separate && (
           <rect x="136" y="60" width="182" height="28" rx="7" fill="#fff7e8" stroke="#efbf78" />
         )}

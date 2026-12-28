@@ -19,7 +19,9 @@ Open the printed loopback address. For an offline copy, run `npm --prefix fronte
 
 ### How to read the animation
 
-The diagram uses the same clock as the plots. Each side replays a separate Linux trial. Alarm departure and arrival times come from the recording. Positions between those events illustrate the queue policy. Blue backup blocks move closer together as the link slows. Their spacing illustrates congestion. The lab does not record queue depth or per-hop delays. Lost alarms have no known arrival and appear only in the chart and totals. Final counts include arrivals after the upload ends. Moving dashes represent upload traffic averaged over each second.
+The diagram uses the same clock as the plots. Each side replays a separate Linux trial. On both **Queue policies** and **Gateways**, one moving dash passes a point for every megabyte of TCP payload received. The viewer spreads each second's bytes evenly over that second. If TCP goodput falls from 12 to 4 Mbps, the dashes move at one-third speed. Link capacity and gateway limits can differ from the rate the receiver actually sees.
+
+Alarm departure and arrival times come from the recording. Positions between those events illustrate the queue policy. Blue blocks widen as link capacity falls to suggest congestion while their centers keep pace with the upload. The lab does not record queue depth or per-hop delays. Lost alarms have no known arrival and appear only in the chart and totals. Final counts include arrivals after the upload ends.
 
 Choose **Watch the outage** to follow the controller stopping, grants expiring and coordination resuming. Purple pulses show a sample of demand reports and returning grants. Grant application times come from the recording. Signal travel times are illustrative. A red shared link means the installed limits exceed capacity. The blue and teal bar shows the combined TCP payload received from A and B during the labeled second. It can differ from the instantaneous limits, especially during a change. Selecting a gateway changes its charts while the bar continues to cover both uploads.
 

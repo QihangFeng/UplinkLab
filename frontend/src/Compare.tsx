@@ -442,7 +442,7 @@ export function Compare({
             </button>
           )}
           {shared ? (
-            <span>Blue and teal show TCP delivery. Purple arrows show demand and grants.</span>
+            <span>Blue and teal show uploads. Purple arrows show demand and grants.</span>
           ) : (
             <span>
               <i className="backup" />
@@ -452,9 +452,7 @@ export function Compare({
             </span>
           )}
           <small>
-            {shared
-              ? 'Recorded limits · Illustrative signals'
-              : 'Recorded timing · Illustrative queues'}
+            Speed follows TCP goodput · 1 dash = 1 MB · Illustrative {shared ? 'signals' : 'queues'}
           </small>
         </div>
       </section>

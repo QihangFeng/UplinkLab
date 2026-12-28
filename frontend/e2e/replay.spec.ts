@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import type { Page } from '@playwright/test'
+import type { Batch } from '../src/model'
 
 async function curves(page: Page) {
   return page
@@ -191,18 +192,66 @@ test('recovery shows the handoff and blocks a stale write without changing the r
   await expect(scene.locator('.worker-a')).toContainText('Claimed')
 })
 
-test('queue spacing and gateway meters follow the same clock as the charts', async ({ page }) => {
+test('each queue and gateway stream advances one dash per MB received', async ({ page }) => {
+  const time = page.getByLabel('Replay time')
+  const right = page.getByTestId('policy-1')
+  const streams = right.locator('.diagram path[stroke-dashoffset]')
+  async function distances(at: number) {
+    await time.fill(String(at))
+    return streams.evaluateAll((paths) =>
+      paths.map((path) => {
+        const [dash, gap] = path.getAttribute('stroke-dasharray')!.split(' ').map(Number)
+        return -Number(path.getAttribute('stroke-dashoffset')) / (dash + gap)
+      }),
+    )
+  }
+  for (const name of ['drop', 'shared']) {
+    await page.goto(name === 'drop' ? '/#queues' : '/#gateways')
+    await expect(streams).toHaveCount(name === 'drop' ? 1 : 2)
+    const batch: Batch = await (await page.request.get('/replays/' + name + '.json')).json()
+    const policy = await page.getByLabel('Right policy').inputValue()
+    const { raw } = batch.trials.find((t) => t.repetition === 1 && t.policy === policy)!
+    const flows = raw.gateways ?? [raw]
+    const start = await distances(1)
+    const boundary = await distances(2)
+    const after = await distances(2.5)
+    expect(after).toHaveLength(flows.length)
+    flows.forEach((flow, i) => {
+      const bytes = flow.tcp_bytes_per_second!
+      expect(boundary[i] - start[i]).toBeCloseTo(bytes[1] / 1e6, 6)
+      expect(after[i] - boundary[i]).toBeCloseTo(bytes[2] / 2e6, 6)
+    })
+    expect(await distances(1)).toEqual(start)
+  }
+})
+
+test('queue blocks stay aligned with upload speed as their gaps narrow', async ({ page }) => {
   await page.goto('/')
   const time = page.getByLabel('Replay time')
   const right = page.getByTestId('policy-1')
-  const tiles = right.locator('.packet')
-  await time.fill('1.500')
-  const before = await tiles.count()
-  expect(before).toBeGreaterThan(0)
-  await time.fill('2.500')
-  expect(await tiles.count()).toBeGreaterThan(before)
-  await time.fill('1.500')
-  expect(await tiles.count()).toBe(before)
+  async function frame(at: number) {
+    await time.fill(String(at))
+    return right.locator('.diagram').evaluate((svg) => {
+      const tile = svg.querySelectorAll<SVGRectElement>('.packet')[2]
+      const width = tile.width.baseVal.value
+      const stream = svg.querySelector('path[stroke-dashoffset]')!
+      const distance = -Number(stream.getAttribute('stroke-dashoffset'))
+      return { width, center: tile.x.baseVal.value + width / 2, distance }
+    })
+  }
+  const before = await frame(1.5)
+  const after = await frame(2.5)
+  expect(after.width).toBeGreaterThan(before.width)
+  for (const [start, end] of [[before, await frame(1.55)], [after, await frame(2.55)]]) {
+    expect(end.center - start.center).toBeCloseTo(end.distance - start.distance, 4)
+  }
+  expect(await frame(1.5)).toEqual(before)
+})
+
+test('gateway meters follow the same clock as the charts', async ({ page }) => {
+  await page.goto('/')
+  const time = page.getByLabel('Replay time')
+  const right = page.getByTestId('policy-1')
   await page.getByRole('link', { name: 'Gateways' }).click()
   await expect(right.locator('.usage')).toContainText('4.33 / 8 Mbps')
   await expect(right.locator('.readout')).toContainText('Limits · 2 Mbps')
