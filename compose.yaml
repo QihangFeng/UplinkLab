@@ -1,0 +1,69 @@
+name: uplinklab
+
+x-scheduler: &scheduler
+  image: uplinklab-scheduler:local
+  environment:
+    SERVER_ADDRESS: 0.0.0.0
+    UPLINK_DB: jdbc:postgresql://db:5432/uplinklab
+    UPLINK_USER: uplinklab
+    UPLINK_PASSWORD: ${UPLINK_PASSWORD:?Run python3 deploy/configure.py first}
+    LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:8080/metrics"]
+    interval: 5s
+    timeout: 4s
+    retries: 20
+  cap_drop: [ALL]
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: uplinklab
+      POSTGRES_USER: uplinklab
+      POSTGRES_PASSWORD: ${UPLINK_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uplinklab -d uplinklab"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  scheduler-a:
+    <<: *scheduler
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  scheduler-b:
+    <<: *scheduler
+    pull_policy: never
+    ports: ["127.0.0.1:8081:8080"]
+    # Serialize initial schema creation. Either replica can serve requests afterwards.
+    depends_on:
+      scheduler-a: {condition: service_healthy}
+
+  prometheus:
+    image: prom/prometheus:v3.5.1
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run python3 deploy/configure.py first}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./deploy/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes:
+  database:

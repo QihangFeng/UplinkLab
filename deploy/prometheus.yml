@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 2s
+  scrape_timeout: 1500ms
+scrape_configs:
+  - job_name: uplinklab
+    static_configs:
+      - targets: ["scheduler-a:8080", "scheduler-b:8080"]

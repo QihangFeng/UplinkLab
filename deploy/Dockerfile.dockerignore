@@ -1,0 +1,6 @@
+**
+!backend/pom.xml
+!backend/src/**
+!experiments/*.py
+!experiments/profiles/*.yaml
+!experiments/scenarios/*.yaml
