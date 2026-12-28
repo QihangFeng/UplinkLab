@@ -1,4 +1,4 @@
-# UplinkLab
+# <img src="frontend/public/mark.svg" width="32" height="32" align="absmiddle" alt=""> UplinkLab
 
 A device is backing up files when it needs to send an urgent alarm. If its internet connection slows down, will the alarm arrive within **100 ms**?
 
