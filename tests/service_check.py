@@ -162,6 +162,40 @@ class Service(unittest.TestCase):
         call(survivor, path, method="DELETE")
         print(f"Reclaimed {time.monotonic()-start:.3f}s after scheduler exit")
 
+    def test_result_takeover(self):
+        # Use the recorded FIFO trial and its rate-change log so CI only needs
+        # HTTP clients, two worker identities and a real scheduler/database.
+        replay = json.loads(Path("frontend/public/replays/drop.json").read_bytes())
+        trial = next(t for t in replay["trials"] if t["policy"] == "fifo" and t["repetition"] == 1)
+        definition = dict(replay["definition"], queue_policies=["fifo"], repetitions=1)
+        evidence = dict(raw=json.dumps(trial["raw"]), events=(
+            "rate_mbit=4 scheduled_s=2 requested_us=2000107 applied_us=2001761\n"
+            "rate_mbit=12 scheduled_s=4 requested_us=4000183 applied_us=4001926\n"
+        ))
+        url, _ = self.service(lease=3)
+        experiment = call(url, "/experiments", yaml.safe_dump(definition), "result-takeover")
+        path = "/experiments/" + experiment["id"]
+        first = call(url, "/work/claim", dict(worker="a"))
+        second = wait_for(lambda: call(url, "/work/claim", dict(worker="b"), expected=(200, 204)), 12)
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual((first["attempt"], second["attempt"]), (1, 2))
+        endpoint = f"/work/{first['id']}/result"
+        late = dict(worker="a", attempt=1, evidence=evidence)
+        current = dict(worker="b", attempt=2, evidence=evidence)
+        call(url, endpoint, late, expected=409)
+        self.assertEqual(call(url, path + "/results"), [])
+        receipt = call(url, endpoint, current)
+        self.assertEqual(call(url, endpoint, current), receipt)
+        call(url, endpoint, late, expected=409)
+        conflict = dict(current, evidence=dict(evidence, events=evidence["events"] + "changed"))
+        call(url, endpoint, conflict, expected=409)
+        saved, = call(url, path + "/results")
+        self.assertEqual(saved["receipt"], receipt["receipt"])
+        self.assertEqual(saved["evidence"], evidence)
+        history = call(url, path)["trials"][0]["history"]
+        self.assertEqual([a["outcome"] for a in history], ["expired", "accepted"])
+        self.assertIsNotNone(history[0]["rejected_at"])
+
     def test_lost_response(self):
         url, _ = self.service()
         path = self.submit(url, "lost-response", ["fifo"])

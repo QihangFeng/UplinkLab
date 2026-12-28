@@ -20,7 +20,11 @@ jobs:
           sudo apt-get install -y postgresql python3-yaml
           mvn -B -ntp -f backend/pom.xml package
           mkdir -p build
-          PATH="$(pg_config --bindir):$PATH" python3 tests/service_check.py Service.test_claim_race -v
+      - name: Check claim races, takeover, stale submissions and duplicate receipts
+        run: |
+          PATH="$(pg_config --bindir):$PATH" python3 tests/service_check.py \
+            Service.test_claim_race Service.test_result_takeover -v
+      - run: |
           python3 deploy/configure.py
           docker compose config --quiet
   build-and-test:

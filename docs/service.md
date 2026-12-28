@@ -68,4 +68,6 @@ PostgreSQL locks an eligible trial with `FOR UPDATE SKIP LOCKED`. The default le
 
 The takeover test pauses worker A's management process, lets B reclaim its trial, stops A's preferred scheduler and resumes A. Inspect `history` for expired and accepted attempts and a late rejection timestamp. A separate test runs two workers with a single shared slot and checks their execution intervals. See [operations](operations.md) for the Docker and Grafana setup and [validation](validation.md) for the fault results and parallel benchmarks.
 
+CI runs the scheduler against a temporary PostgreSQL cluster. The claim race uses two scheduler processes. The result takeover check uses HTTP clients with two worker identities and the first recorded FIFO upload. It verifies that stale submissions fail before and after acceptance, identical retries return the same receipt, and conflicting retries leave the saved measurements intact. The full C++ worker tests run locally.
+
 For an independent check, put PostgreSQL's `initdb` and `pg_ctl` on PATH, use Python 3.11+ and run `python3 tests/service_check.py -v` as a regular user. The test owns a temporary password-protected cluster, launches the packaged application, and stops its processes on exit. Logs go under `build/`.
