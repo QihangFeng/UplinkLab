@@ -1,0 +1,15 @@
+{
+  "kernel": "6.6.114.1-microsoft-standard-WSL2",
+  "arch": "x86_64",
+  "cpus": 4,
+  "python": "3.14.4",
+  "yaml": "6.0.3",
+  "tc": "tc utility, iproute2-6.19.0, libbpf 1.6.3",
+  "revision": "bd2a03c33506d5a717428c54eae2b473a6ad9c70",
+  "dirty": true,
+  "runner_sha256": "38c2d6213906ff65dd97c4097d53dbacdb7b7b3bb0fa6675e7b320a98da1f133",
+  "worker_sha256": "9fcc01a8d59a4fc8af0f254a7b0a9669fdfb7586e80c0021187eecd1974be3fc",
+  "scheduler_sha256": "fa768b613b528e99fd2428ba02f4de8b93efddd11f34ce5fcdc980715552b81e",
+  "clock": "CPython",
+  "logical_cpus": 4
+}

@@ -8,6 +8,18 @@ function recording(name: string): Batch {
 }
 
 describe('measurement contract', () => {
+  it('matches the Python report for seconds 2–4 of the first drop', () => {
+    const trials = recording('drop').trials.filter((t) => t.repetition === 1)
+    expect(trials.map(t => t.policy).sort()).toEqual(['drr', 'fifo', 'prio'])
+    for (const t of trials) {
+      const stats = summarize(flowOf(t, 0), [2, 4], 100)
+      expect(stats.sent).toBe(100)
+      expect(stats.onTime).toBe(t.policy === 'fifo' ? 2 : 100)
+      expect(stats.lost).toBe(t.policy === 'fifo' ? 1 : 0)
+      expect(stats.goodput! * 2 / 8e-6).toBeCloseTo(954232)
+    }
+  })
+
   const example: Flow = {
     alarms: [
       { seq: 0, sent_us: 0, received_us: 100000 },

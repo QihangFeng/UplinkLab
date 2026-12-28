@@ -2,6 +2,14 @@
 
 These observations come from local Linux network namespaces on one WSL2 host. Times refer to the trial's monotonic clock. Run IDs identify the local evidence under `runs/`, which is excluded from Git. Commands below reproduce the scenarios. TCP timings and process startup costs vary.
 
+## An idle worker held an execution slot
+
+**Found while adding host metrics.** A [worker](../native/apps/worker.cpp) takes a file lock before requesting a trial. Otherwise two workers could claim more work than the host can run. When the queue was empty, the worker slept for 400 ms before leaving the lock's scope. An idle worker could make the only available slot look busy and delay other workers.
+
+**Change and check.** Release the lock before sleeping. Keep the scope-based cleanup for active work and exceptions. The [host limit test](../tests/service_check.py) starts two workers on separate schedulers with one shared slot. It verifies that their attempt intervals never overlap. Once both results arrive, it checks Linux file locks 15 times over 600 ms. More than half the samples must show a free slot, allowing brief locks during a claim.
+
+**Reproduce.** Follow the [service setup](service.md) and run `python3 tests/service_check.py Service.test_host_limit -v`. A single busy sample cannot distinguish a claim from a running trial. Compare the slot graph with the database's running count.
+
 ## A unit mismatch flattened the gateway charts
 
 **Observed in the browser.** The weighted-demand replay reported several Mbps of TCP goodput, but the line appeared nearly flat at zero. The axis extended to 1,000 on one panel and 6,000 on the other. Those numbers matched the initial gateway limits in kbit/s. The traces had been converted to Mbps, while one input to the axis maximum still used kbit/s.

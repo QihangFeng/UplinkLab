@@ -6,7 +6,7 @@ A device is backing up files when it needs to send an urgent alarm. If its inter
 
 [Live demo](https://qihangfeng.github.io/UplinkLab/) **|** [Recorded trials](frontend/public/replays) **|** [Engineering notes](docs/ENGINEERING_NOTES.md) **|** [Project proposal](docs/PROJECT_PROPOSAL.md)
 
-[Getting started](#getting-started) **|** [Results](#results) **|** [How it works](#how-it-works) **|** [Credits](#credits)
+[Getting started](#getting-started) **|** [Results](#results) **|** [How it works](#how-it-works) **|** [Docker and Grafana](docs/operations.md) **|** [Benchmarks](docs/validation.md) **|** [Credits](#credits)
 
 [![Alarm 103 is overdue with FIFO and arrived in 12.4 ms with strict priority](docs/alarm-replay.png)](https://qihangfeng.github.io/UplinkLab/#queues)
 
@@ -65,6 +65,8 @@ During the capacity drop experiment, strict priority delivered **114 more alarms
 
 Lost alarms count as misses. P99 is the 99th percentile of delay among delivered alarms. TCP goodput counts payload bytes received during the upload. FIFO uses one 100-packet buffer, while the other policies split that space into two 50-packet queues. These results compare complete configurations over short runs. Buffer allocation and scheduling both affect the outcome.
 
+**Can we run trials in parallel?** Across [72 benchmark trials](docs/validation.md) on one WSL2 laptop, two worker slots increased throughput by 47–49% over serial execution. With three slots, FIFO missed 14 more deadlines per 150 alarms in the first comparison and showed no change in the repeat. The default stays at one slot.
+
 ## How it works
 
 ### One router, two kinds of traffic
@@ -89,4 +91,4 @@ The [local service guide](docs/service.md) covers the scheduler and workers. The
 
 UplinkLab provides the experiment runner, gateway coordination, worker recovery and interactive replay. The queue disciplines come from Linux traffic control.
 
-The [FjordLink dataset](https://doi.org/10.1145/3748749.3749085) by Birkan Denizer, Nils Dohse and Olaf Landsiedel (2025) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We rounded 30 one-second UDP upload measurements to kbit/s and used them as a proxy for available bandwidth. The [profile](experiments/profiles/fjordlink.yaml) records the source file, checksum and conversion.
+The [FjordLink dataset](https://doi.org/10.1145/3748749.3749085) by Birkan Denizer, Nils Dohse and Olaf Landsiedel (2025) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We rounded one-second UDP upload measurements to kbit/s and used them as a proxy for available bandwidth. The [replay window](experiments/profiles/fjordlink.yaml) and [later window](experiments/profiles/later.yaml) record the source files, checksums and conversion.
