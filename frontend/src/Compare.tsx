@@ -339,11 +339,12 @@ export function Compare({
               </select>
             </label>
           )}
-          {blocks.length > 1 && (
+          {(blocks.length > 1 || (selectScenario && !shared)) && (
             <label>
               Trial
               <select
                 aria-label="Trial"
+                disabled={blocks.length === 1}
                 value={block}
                 onChange={(e) => {
                   const next = e.target.value

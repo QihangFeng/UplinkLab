@@ -2,6 +2,7 @@
   box-sizing: border-box;
 }
 :root {
+  scrollbar-gutter: stable;
   font-family: 'Roboto Variable', Arial, sans-serif;
   color: #0f1c33;
   background: #f6f8fc;

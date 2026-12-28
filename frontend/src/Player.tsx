@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { Play, Pause, RotateCcw } from 'lucide-react'
 import type { Span } from './model'
 
+export const ReplayPending = createContext(false)
+
 export function useClock(duration: number, initial = 0, defaultSpeed = 1) {
+  const pending = useContext(ReplayPending)
   const [range, setRange] = useState<Span>([0, duration])
   const [time, move] = useState(initial)
-  const [playing, play] = useState(false)
+  const [running, play] = useState(false)
+  const playing = running && !pending
   const [speed, setSpeed] = useState(defaultSpeed)
   // A short clip changes playback only. Chart statistics still use whole seconds.
   const [clip, setClip] = useState<Span>()
@@ -58,7 +62,7 @@ export function Player({ clock }: { clock: Clock }) {
   const [start, end] = clock.clip ?? clock.range
   const precision = clock.clip ? 3 : 2
   return (
-    <div className="player">
+    <div className="player" inert={useContext(ReplayPending)}>
       <button className="primary" onClick={toggle}>
         {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
         {playing ? 'Pause' : 'Play'}

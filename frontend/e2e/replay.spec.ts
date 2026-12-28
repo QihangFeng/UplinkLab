@@ -8,6 +8,52 @@ async function curves(page: Page) {
     .evaluateAll((paths) => paths.map((path) => path.getAttribute('d')))
 }
 
+test('switching scenarios and tabs keeps a replay visible during slow loads', async ({ page }) => {
+  await page.goto('/')
+  const scenario = page.getByLabel('Scenario')
+  await expect(scenario).toHaveValue('drop')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.timestamp b')).not.toHaveText('0.00')
+  const delayReplay = async (name: string, change: () => Promise<unknown>) => {
+    const url = '**/replays/' + name + '.json'
+    const request = page.waitForRequest(url)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(
+      url,
+      async (route) => {
+        await gate
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    try {
+      await change()
+      await request
+      await expect(page.locator('.player')).toBeVisible()
+      await expect(page.locator('.player')).toContainText('Play')
+      await expect(page.locator('main')).toHaveAttribute('aria-busy', 'true')
+      await expect(page.getByText('Loading replay…')).toHaveCount(0)
+    } finally {
+      release()
+    }
+  }
+  await delayReplay('fjordlink', () => scenario.selectOption('fjordlink'))
+  await expect(page.locator('.finding')).toContainText('of 1500')
+  await expect(page.locator('.timestamp b')).toHaveText('0.00')
+  await delayReplay('shared', () => page.getByRole('link', { name: 'Gateways' }).click())
+  await expect(page.getByText('Watch the outage')).toBeVisible()
+  await delayReplay('recovery', () => page.getByRole('link', { name: 'Worker recovery' }).click())
+  await expect(page.locator('.events')).toBeVisible()
+  await page.route('**/replays/*.json', (route) => route.abort())
+  await page.getByRole('link', { name: 'Queue policies' }).click()
+  await expect(scenario).toHaveValue('fjordlink')
+  await scenario.selectOption('drop')
+  await expect(page.locator('.finding')).toContainText('of 300')
+})
+
 test('trial selection, policies, thresholds and drag zoom stay synchronized', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Local lab')).toHaveCount(0)
