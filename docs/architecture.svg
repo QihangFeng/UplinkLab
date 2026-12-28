@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="610" viewBox="0 0 1120 610" role="img" aria-labelledby="title description">
+  <title id="title">UplinkLab local experiment architecture</title>
+  <desc id="description">The local React viewer submits experiments to Spring Boot. Python plans and validates trials. PostgreSQL stores leases and results. C++ workers claim trials and run isolated Linux networks. In shared uplink trials, gateways exchange demand reports and grants with a controller over gRPC. Prometheus scrapes scheduler metrics for Grafana.</desc>
+  <defs>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#dbe6f7"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#466591"/>
+    </marker>
+    <style>
+      text { font: 18px Arial, sans-serif; fill: #415573; text-anchor: middle }
+      .head { font-size: 23px; font-weight: 700; fill: #102442 }
+      .label { font-size: 16px; font-weight: 600; fill: #38588a }
+      .card { fill: white; stroke: #bfd1ea; stroke-width: 1.5 }
+      .link { fill: none; stroke: #466591; stroke-width: 2.4; marker-end: url(#arrow) }
+      .both { marker-start: url(#arrow) }
+      .icon { fill: none; stroke: #2563eb; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+  </defs>
+  <rect width="1120" height="610" rx="22" fill="#f5f8fd"/>
+  <rect width="1120" height="610" rx="22" fill="url(#grid)"/>
+
+  <!-- API, storage and validation -->
+  <rect class="card" x="28" y="28" width="284" height="116" rx="15"/>
+  <path class="icon" d="M65 52h26v18H65z M73 76h10m-5-6v6 M69 65l5-5 5 2 7-6"/>
+  <text class="head" x="188" y="72">Local viewer</text>
+  <text x="170" y="100">React · TypeScript · D3</text>
+  <text x="170" y="125">Submit runs and view results</text>
+
+  <rect x="408" y="28" width="304" height="116" rx="15" fill="#e8f0ff" stroke="#427af1" stroke-width="2"/>
+  <g class="icon" transform="translate(446 51)">
+    <rect width="26" height="10" rx="3"/><rect y="15" width="26" height="10" rx="3"/>
+    <path d="M5 5h2m-2 15h2"/>
+  </g>
+  <text class="head" x="579" y="72">Scheduler API</text>
+  <text x="560" y="100">Java 21 · Spring Boot</text>
+  <text x="560" y="125">Assign trials and check leases</text>
+
+  <rect class="card" x="808" y="28" width="284" height="116" rx="15"/>
+  <g class="icon" transform="translate(854 56)">
+    <ellipse rx="12" ry="5"/><path d="M-12 0v17a12 5 0 0 0 24 0V0M-12 9a12 5 0 0 0 24 0"/>
+  </g>
+  <text class="head" x="971" y="72">PostgreSQL</text>
+  <text x="950" y="100">Leases and attempt history</text>
+  <text x="950" y="125">One accepted result per trial</text>
+  <path class="link both" d="M316 86h88"/>
+  <path class="link both" d="M716 86h88"/>
+  <text class="label" x="360" y="75">HTTP</text>
+  <text class="label" x="760" y="75">SQL</text>
+
+  <!-- Workers and supporting services -->
+  <path class="link" stroke-dasharray="6 4" d="M170 227v-28q0-12 12-12h264q12 0 12-12v-27"/>
+  <path class="link both" d="M560 227v-79"/>
+  <path class="link both" d="M662 148v27q0 12 12 12h264q12 0 12 12v28"/>
+  <text class="label" x="314" y="176">Scrape metrics</text>
+  <text class="label" x="806" y="176">Run Python</text>
+  <rect class="card" x="28" y="231" width="284" height="116" rx="15"/>
+  <path class="icon" d="M73 259v22h26m-20-6v-6m7 6v-14m7 14v-10"/>
+  <text class="head" x="193" y="275">Monitoring</text>
+  <text x="170" y="303">Prometheus · Grafana</text>
+  <text x="170" y="328">Track load and recovery</text>
+
+  <rect x="408" y="231" width="304" height="116" rx="15" fill="#e5f8f3" stroke="#15957f" stroke-width="2"/>
+  <g class="icon" style="stroke:#078268" transform="translate(453 257)">
+    <rect width="20" height="20" rx="3"/><path d="M6 6h8v8H6zM6 0v-4m8 4v-4M6 20v4m8-4v4M0 6h-4m4 8h-4M20 6h4m-4 8h4"/>
+  </g>
+  <text class="head" x="578" y="275">C++20 workers</text>
+  <text x="560" y="303">Claim trials and renew leases</text>
+  <text x="560" y="328">Return raw measurements</text>
+
+  <rect class="card" x="808" y="231" width="284" height="116" rx="15"/>
+  <path class="icon" d="M842 255h21v25h-21zM848 262h9m-9 9 3 3 6-7"/>
+  <text class="head" x="969" y="275">Trial validation</text>
+  <text x="950" y="303">Plan trials from YAML</text>
+  <text x="950" y="328">Check timing and metrics</text>
+
+  <!-- One isolated topology per trial -->
+  <path class="link" d="M560 351v53"/>
+  <text class="label" x="634" y="383">Run a trial</text>
+  <rect class="card" x="28" y="408" width="1064" height="174" rx="15"/>
+  <text class="head" x="560" y="445">Linux network namespaces · traffic control</text>
+  <path d="M52 463h1016M560 480v82" stroke="#c8d7ea" stroke-width="1.5"/>
+  <text class="label" x="294" y="492" style="fill:#2058c9">QUEUE POLICIES</text>
+  <text class="label" x="826" y="492" style="fill:#6941b3">SHARED UPLINK</text>
+  <text x="294" y="524">Sender → Router → Receiver</text>
+  <text x="294" y="553">TCP backup and UDP alarms compete</text>
+  <text x="826" y="524">Gateways A and B ↔ Controller</text>
+  <text x="826" y="553">Demand and grants over gRPC · Protobuf</text>
+</svg>

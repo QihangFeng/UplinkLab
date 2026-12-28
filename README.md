@@ -1,12 +1,15 @@
 # <img src="frontend/public/mark.svg" width="32" height="32" align="absmiddle" alt=""> UplinkLab
 
+[![Native checks](https://github.com/QihangFeng/UplinkLab/actions/workflows/native.yml/badge.svg?branch=main)](https://github.com/QihangFeng/UplinkLab/actions/workflows/native.yml)
+[![Replay viewer](https://github.com/QihangFeng/UplinkLab/actions/workflows/viewer.yml/badge.svg?branch=main)](https://github.com/QihangFeng/UplinkLab/actions/workflows/viewer.yml)
+
 A device is backing up files when it needs to send an urgent alarm. If its internet connection slows down, will the alarm arrive within **100 ms**?
 
 **UplinkLab** runs that experiment on Linux. It sends alarms alongside a real TCP upload, varies the available bandwidth, and compares how different queue policies affect both alarm delivery and upload speed.
 
 [Live demo](https://qihangfeng.github.io/UplinkLab/) **|** [Recorded trials](frontend/public/replays) **|** [Engineering notes](docs/ENGINEERING_NOTES.md) **|** [Project proposal](docs/PROJECT_PROPOSAL.md)
 
-[Getting started](#getting-started) **|** [Results](#results) **|** [How it works](#how-it-works) **|** [Docker and Grafana](docs/operations.md) **|** [Benchmarks](docs/validation.md) **|** [Credits](#credits)
+[Getting started](#getting-started) **|** [Results](#results) **|** [System architecture](#system-architecture) **|** [Tech stack](#tech-stack) **|** [How it works](#how-it-works) **|** [Benchmarks](docs/validation.md) **|** [Credits](#credits)
 
 [![Alarm 103 is overdue with FIFO and arrived in 12.4 ms with strict priority](docs/alarm-replay.png)](https://qihangfeng.github.io/UplinkLab/#queues)
 
@@ -66,6 +69,24 @@ During the capacity drop experiment, strict priority delivered **114 more alarms
 Lost alarms count as misses. P99 is the 99th percentile of delay among delivered alarms. TCP goodput counts payload bytes received during the upload. FIFO uses one 100-packet buffer, while the other policies split that space into two 50-packet queues. These results compare complete configurations over short runs. Buffer allocation and scheduling both affect the outcome.
 
 **Can we run trials in parallel?** Across [72 benchmark trials](docs/validation.md) on one WSL2 laptop, two worker slots increased throughput by 47–49% over serial execution. With three slots, FIFO missed 14 more deadlines per 150 alarms in the first comparison and showed no change in the repeat. The default stays at one slot.
+
+## System architecture
+
+The public demo reads saved measurements in the browser. The local lab runs new experiments through the scheduler and workers shown below.
+
+![The local viewer submits experiments to Spring Boot. PostgreSQL tracks trial ownership while C++ workers run isolated Linux networks. A controller coordinates the two gateways over gRPC.](docs/architecture.svg)
+
+The scheduler decides **which worker owns a trial**. Inside a shared uplink trial, a separate controller decides **how much bandwidth each gateway can use**. Watch a [worker take over an expired lease](https://qihangfeng.github.io/UplinkLab/#recovery) or [gateways fall back to local limits](https://qihangfeng.github.io/UplinkLab/#gateways) during a controller outage.
+
+### Tech stack
+
+| Component | Technologies |
+|---|---|
+| [Replay viewer](frontend/src) | React, TypeScript, D3.js, Playwright |
+| [Scheduling](backend) and [validation](experiments) | Java 21, Spring Boot, PostgreSQL, Python |
+| [Workers and network trials](native) | C++20, Linux network namespaces, `tc`, TCP, UDP |
+| [Gateway coordination](docs/gateways.md) | gRPC, Protocol Buffers |
+| [Operations](docs/operations.md) | Docker Compose, Prometheus, Grafana, GitHub Actions |
 
 ## How it works
 
