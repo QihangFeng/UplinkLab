@@ -85,7 +85,11 @@ public:
         return false;
     }
 
-    ~Slot() { if (fd >= 0) close(fd); }
+    void release() {
+        if (fd >= 0) close(fd);
+        fd = -1;
+    }
+    ~Slot() { release(); }
 };
 
 class Capture {
@@ -203,7 +207,10 @@ int main(int argc, char** argv) try {
         auto reply = api.post("claim", Json::object());
         if (reply.code == 200) execute(api, Json::parse(reply.body));
         else if (reply.code == 400) throw std::runtime_error(reply.body);
-        else std::this_thread::sleep_for(400ms);
+        else {
+            slot.release(); // A sleeping poller must not reserve an execution slot.
+            std::this_thread::sleep_for(400ms);
+        }
     }
 } catch (const std::exception& e) {
     std::cerr << "uplink-worker: " << e.what() << '\n';

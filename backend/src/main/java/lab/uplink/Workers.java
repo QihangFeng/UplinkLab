@@ -19,6 +19,13 @@ import static org.springframework.http.HttpStatus.*;
 @RestController
 @RequestMapping("/work")
 class Workers {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(Workers.class);
+
+    private static void event(UUID trial, int attempt, String action) {
+        log.atInfo().addKeyValue("trial", trial).addKeyValue("attempt", attempt)
+            .addKeyValue("action", action).log("trial={} attempt={} action={}", trial, attempt, action);
+    }
+
     private final JdbcTemplate db;
     private final Contract contract;
     private final int lease;
@@ -61,15 +68,17 @@ class Workers {
                 deadline=clock_timestamp()+? * interval '1 second' WHERE id=?
             """, worker.worker(), number, lease, id);
         db.update("INSERT INTO attempts(trial,number,worker) VALUES(?,?,?)", id, number, worker.worker());
+        event(id, number, "claimed");
         return ResponseEntity.ok(Map.of("id", id, "attempt", number, "lease", lease,
                 "spec", contract.parse((String) row.get("spec"))));
     }
 
     private void finishAttempt(UUID id, int attempt, String outcome) {
-        db.update("""
+        int changed = db.update("""
             UPDATE attempts SET ended=clock_timestamp(),outcome=?
             WHERE trial=? AND number=? AND ended IS NULL
             """, outcome, id, attempt);
+        if (changed > 0) event(id, attempt, outcome.startsWith("failed") ? "failed" : outcome);
     }
 
     @PostMapping("/{id}/heartbeat")
@@ -104,8 +113,9 @@ class Workers {
     }
 
     private ResponseStatusException reject(UUID id, Submission s) {
+        event(id, s.attempt(), "rejected");
         db.update("""
-            UPDATE attempts SET rejected_at=clock_timestamp()
+            UPDATE attempts SET rejected_at=coalesce(rejected_at,clock_timestamp())
             WHERE trial=? AND number=? AND worker=?
             """, id, s.attempt(), s.worker());
         return new ResponseStatusException(CONFLICT, "Stale or conflicting result");

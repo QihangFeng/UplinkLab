@@ -1,6 +1,8 @@
 """End-to-end scheduler tests with a disposable local PostgreSQL cluster."""
 
 from contextlib import ExitStack
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -8,13 +10,25 @@ import secrets
 import socket
 import signal
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 import unittest
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from deploy.host import free_slots
+
+
+def metrics(url):
+    with urlopen(url + "/metrics", timeout=5) as response:
+        return {name: float(value) for name, value in
+                (line.split() for line in response.read().decode().splitlines()
+                 if line.startswith("uplink_"))}
 
 
 def port():
@@ -35,7 +49,7 @@ def call(url, path, data=None, key=None, method=None, expected=200):
     except HTTPError as exc:
         with exc:
             status, body = exc.code, exc.read()
-    if status != expected:
+    if status not in (expected if isinstance(expected, tuple) else (expected,)):
         raise AssertionError((path, status, body[:800]))
     if status == 200 and body:
         return json.loads(body)
@@ -118,9 +132,72 @@ class Service(unittest.TestCase):
         self.addCleanup(stop, child)
         return child
 
+    def test_claim_race(self):
+        # No Linux network privileges required. Race two real scheduler processes.
+        urls, servers = zip(self.service(lease=3), self.service(lease=3))
+        path = self.submit(urls[0], "claim-race", ["fifo"])
+        self.assertEqual(metrics(urls[1])["uplink_pending"], 1)
+        barrier = threading.Barrier(2)
+
+        def claim(i):
+            barrier.wait(timeout=5)
+            request = Request(urls[i] + "/work/claim", json.dumps({"worker": f"r{i}"}).encode(),
+                              {"Content-Type": "application/json"})
+            with urlopen(request, timeout=5) as response:
+                return response.status
+
+        with ThreadPoolExecutor(2) as pool:
+            statuses = list(pool.map(claim, (0, 1)))
+        self.assertEqual(sorted(statuses), [200, 204])
+        winner = statuses.index(200)
+        survivor = urls[1 - winner]
+        stop(servers[winner])
+        start = time.monotonic()
+        job = wait_for(lambda: call(survivor, "/work/claim", dict(worker="replacement"),
+                                    expected=(200, 204)), 10)
+        self.assertEqual(job["attempt"], 2)
+        self.assertEqual(metrics(survivor)["uplink_running"], 1)
+        call(survivor, f"/work/{job['id']}/heartbeat",
+             dict(worker=f"r{winner}", attempt=1), expected=409)
+        call(survivor, path, method="DELETE")
+        print(f"Reclaimed {time.monotonic()-start:.3f}s after scheduler exit")
+
+    def test_lost_response(self):
+        url, _ = self.service()
+        path = self.submit(url, "lost-response", ["fifo"])
+        committed = []
+
+        class DropReply(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                reply = call(url, self.path, body, expected=(200, 204))
+                if self.path.endswith("/result"):
+                    committed.append(reply)
+                    if len(committed) == 1:
+                        self.close_connection = True
+                        return
+                if reply is None:
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(reply).encode())
+
+        proxy = self.enterContext(ThreadingHTTPServer(("127.0.0.1", 0), DropReply))
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        self.addCleanup(proxy.shutdown)
+        worker = self.worker(f"http://127.0.0.1:{proxy.server_port}", "retry")
+        wait_for(lambda: len(committed) >= 2)
+        stop(worker)
+        result, = call(url, path + "/results")
+        self.assertEqual(committed, [{"receipt": result["receipt"]}] * 2)
+        self.assertEqual(call(url, path)["trials"][0]["attempt"], 1)
+
     def test_takeover(self):
         first, server = self.service(lease=3)
         second, _ = self.service(lease=3)
+        before = metrics(second)
         path = self.submit(first, "takeover", ["fifo"])
         a = self.worker(first, "a", second, slots=2)
 
@@ -146,6 +223,11 @@ class Service(unittest.TestCase):
         body["evidence"]["events"] += "changed"
         call(second, endpoint, body, expected=409)
         self.assertEqual(call(second, path + "/results"), [accepted])
+        after = metrics(second)
+        self.assertEqual(after["uplink_expired_attempts"], before["uplink_expired_attempts"] + 1)
+        self.assertEqual(after["uplink_rejected_attempts"], before["uplink_rejected_attempts"] + 2)
+        self.assertGreater(after["uplink_last_recovery_seconds"], 0)
+        print("Reassignment to acceptance (s):", after["uplink_last_recovery_seconds"])
         if target := os.environ.get("UPLINK_CAPTURE_TAKEOVER"):
             # Keep the first rejection timestamp, before the conflicting retry.
             snapshot["accepted"] = accepted["accepted"]
@@ -159,6 +241,12 @@ class Service(unittest.TestCase):
         self.worker(first, "slot-a")
         self.worker(second, "slot-b")
         wait_for(lambda: len(call(second, path + "/results")) == 2)
+        # Idle workers should release their lock during poll backoff.
+        samples = []
+        for _ in range(15):
+            time.sleep(.04)
+            samples.append(free_slots(1))
+        self.assertGreater(sum(samples), 7)
         one, two = call(first, path)["trials"]
         self.assertLessEqual(one["history"][0]["ended"], two["history"][0]["started"])
 
