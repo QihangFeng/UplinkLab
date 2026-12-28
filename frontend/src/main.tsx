@@ -32,8 +32,8 @@ const sections = [
     key: 'recovery',
     name: 'Worker recovery',
     icon: ShieldCheck,
-    title: 'Worker recovery replay',
-    intro: 'Follow a single trial through lease expiry, reassignment and a late result.',
+    title: 'What if a worker stops responding?',
+    intro: 'Two workers run the same trial. Watch how the schedulers protect the result when the first worker returns.',
   },
   ...(Lab
     ? [

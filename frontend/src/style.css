@@ -627,14 +627,14 @@ footer span {
   bottom: 0;
 }
 .track span {
-  background: #dbe9ff;
+  background: linear-gradient(#c9dfff, #c9dfff) no-repeat #edf3ff;
   color: #154ebe;
   display: grid;
   place-content: center;
   border-radius: 6px;
 }
 .lanes > div + div .track span {
-  background: #ccf4e9;
+  background: linear-gradient(#b7efdf, #b7efdf) no-repeat #ebf9f5;
   color: #007759;
 }
 .track i {

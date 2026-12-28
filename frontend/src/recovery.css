@@ -1,0 +1,269 @@
+.recovery .story input {
+  margin: 0;
+  accent-color: var(--blue);
+  width: 16px;
+  height: 16px;
+}
+.recovery .story b {
+  color: #7547b9;
+  min-width: 76px;
+}
+.handoff {
+  --pad: clamp(16px, 4vw, 60px);
+  margin: 0 23px;
+  padding: 24px var(--pad);
+  display: grid;
+  grid-template-columns: 23fr 17fr 23fr 16fr 21fr;
+  grid-template-rows: repeat(2, 84px);
+  align-items: center;
+  row-gap: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.handoff .active {
+  --ink: #235ccc;
+  --paper: #ebf2ff;
+}
+.handoff .success {
+  --ink: #00745e;
+  --paper: #e0f8ef;
+}
+.handoff .warn {
+  --ink: #a75409;
+  --paper: #fff3df;
+}
+.handoff .error {
+  --ink: #bf302e;
+  --paper: #fff0ee;
+}
+.handoff .idle {
+  --ink: #64748b;
+  --paper: #eef3fb;
+}
+.node,
+.signal {
+  color: var(--ink);
+  position: relative;
+}
+.node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: white;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 50%, white);
+  box-shadow: 0 3px 9px #16478808;
+  gap: 13px;
+  height: 100%;
+}
+.node strong,
+.node span {
+  display: block;
+  line-height: 1.5;
+}
+.node strong {
+  color: #192f52;
+  font-size: 16px;
+}
+.node span {
+  font-weight: 600;
+}
+.node .lucide {
+  padding: 9px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--paper);
+}
+.schedulers,
+.store {
+  flex-direction: column;
+  gap: 3px;
+  grid-row: 1 / 3;
+  grid-column: 3;
+  height: 100%;
+}
+.schedulers small {
+  color: var(--slate);
+}
+.replicas {
+  display: flex;
+  gap: 4px;
+}
+.attempt-progress {
+  width: 66%;
+  height: 5px;
+  border-radius: 6px;
+  background: #e2ebf6;
+  margin-top: 7px;
+  overflow: hidden;
+}
+.attempt-progress i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+.store {
+  grid-column: 5;
+  height: 135px;
+}
+.store .stamp,
+.blocked {
+  position: absolute;
+  width: 21px;
+  height: 21px;
+  top: 9px;
+  right: 9px;
+  padding: 0;
+}
+.signal {
+  height: 0;
+  border-top: 2px dashed color-mix(in srgb, var(--ink) 56%, white);
+  text-align: center;
+}
+.signal span {
+  position: absolute;
+  bottom: 11px;
+  left: 0;
+  right: 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+.signal i {
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  position: absolute;
+  transform: translate(-50%, -58%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--paper);
+  z-index: 1;
+}
+.schedulers + .signal {
+  grid-column: 4;
+  grid-row: 1 / 3;
+}
+.blocked {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  right: -10px;
+  top: 0;
+  color: #be3434;
+  background: white;
+  border-radius: 50%;
+}
+.worker-a,
+.worker-a + .signal {
+  grid-row: 1;
+}
+.worker-a + .signal {
+  grid-column: 2;
+}
+.now {
+  margin: 14px 23px 0;
+  background: #eef4ff;
+  color: #3d5576;
+  border-radius: 10px;
+  padding: 12px 16px;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  line-height: 1.5;
+}
+.now strong {
+  display: block;
+  color: #182d4c;
+}
+.now svg {
+  color: var(--blue);
+  width: 22px;
+  height: 22px;
+}
+.now.step-1 {
+  background: #fff5e6;
+}
+.now.step-1 svg {
+  color: #a75409;
+}
+.now.step-3 {
+  background: #e4f8f1;
+}
+.now.step-3 svg {
+  color: #00745e;
+}
+.now.step-4 {
+  background: #fff1ef;
+}
+.now.step-4 svg {
+  color: #bf302e;
+}
+@media (max-width: 840px) {
+  .handoff {
+    padding: 18px;
+    grid-template-columns: 24fr 15fr 23fr 15fr 23fr;
+    grid-template-rows: repeat(2, 98px);
+    row-gap: 12px;
+  }
+  .node {
+    flex-direction: column;
+    text-align: center;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .node strong {
+    font-size: 14px;
+  }
+  .node .lucide {
+    width: 33px;
+    height: 33px;
+    padding: 6px;
+  }
+  .signal span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 630px) {
+  .handoff {
+    margin: 0 10px;
+    padding: 12px 6px;
+    grid-template-columns: 26fr 9fr 29fr 8fr 28fr;
+  }
+  .signal span,
+  .store .stamp {
+    display: none;
+  }
+  .node {
+    border-radius: 9px;
+    font-size: 11px;
+  }
+  .node strong {
+    font-size: 12px;
+  }
+  .node small {
+    font-size: 10px;
+  }
+  .now {
+    margin: 10px 10px 0;
+    font-size: 13px;
+    min-height: 105px;
+    padding: 10px;
+  }
+  .recovery .lanes {
+    padding: 4px 12px 14px;
+    font-size: 12px;
+  }
+  .recovery .track {
+    height: 28px;
+  }
+  .recovery .controls {
+    gap: 6px 12px;
+  }
+  .recovery .story {
+    min-height: 60px;
+  }
+  .recovery .story b {
+    text-align: right;
+  }
+}

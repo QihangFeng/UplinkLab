@@ -120,6 +120,7 @@ function Policy({
         ) : (
           <QueueReplay
             trial={trial}
+            rates={rates}
             time={clock.time}
             capacity={rates[now]}
             deadline={deadline}
@@ -274,7 +275,10 @@ export function Compare({
   const [pair, setPair] = useState(
     [options[0], options[shared ? options.length - 1 : 1]].filter(Boolean),
   )
-  const trials = pair.map((policy) => group.find((t) => t.policy === policy)!)
+  const trials = useMemo(
+    () => pair.map((policy) => group.find((t) => t.policy === policy)!),
+    [group, pair],
+  )
   const trace = batch.definition.link_profile.windows[group[0].window]
   const rates = useMemo(
     () => trace.rates_kbit_s.flatMap((r) => Array<number>(trace.stage_seconds).fill(r / 1000)),
@@ -300,21 +304,25 @@ export function Compare({
   const zoomed = start !== 0 || end !== duration
   const stats = useMemo(
     () => trials.map((t) => summarize(flowOf(t, gateway), clock.range, deadline)),
-    [batch, block, gateway, pair, clock.range, deadline],
+    [trials, gateway, clock.range, deadline],
   )
   const [a, b] = stats
   const difference = b ? b.onTime - a.onTime : 0
   const bucket = Math.min(duration - 1, Math.floor(clock.time))
   const rate = rates[bucket]
-  const previous = rates
-    .slice(0, bucket)
-    .reverse()
-    .find((value) => value !== rate)
-  const event = trials
-    .flatMap((t) => t.raw.controller ?? [])
-    .sort((a, b) => a.us - b.us)
-    .filter((e) => e.us <= clock.time * 1e6)
-    .at(-1)
+  const previous = useMemo(
+    () =>
+      rates
+        .slice(0, bucket)
+        .reverse()
+        .find((value) => value !== rate),
+    [rates, bucket, rate],
+  )
+  const controllerEvents = useMemo(
+    () => trials.flatMap((t) => t.raw.controller ?? []).sort((a, b) => a.us - b.us),
+    [trials],
+  )
+  const event = controllerEvents.filter((e) => e.us <= clock.time * 1e6).at(-1)
   const update = (value: number) => setDeadline(Math.min(1000, Math.max(1, Math.round(value))))
   function change(index: number, policy: string) {
     setPair(
@@ -434,7 +442,7 @@ export function Compare({
             </button>
           )}
           {shared ? (
-            <span>Colored streams show uploads. Purple pulses mark applied grants.</span>
+            <span>Blue and teal show TCP delivery. Purple arrows show demand and grants.</span>
           ) : (
             <span>
               <i className="backup" />
@@ -443,7 +451,11 @@ export function Compare({
               Overdue
             </span>
           )}
-          <small>Recorded timing · Illustrative motion</small>
+          <small>
+            {shared
+              ? 'Recorded limits · Illustrative signals'
+              : 'Recorded timing · Illustrative queues'}
+          </small>
         </div>
       </section>
       {shared ? (

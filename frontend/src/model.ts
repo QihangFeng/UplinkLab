@@ -1,4 +1,23 @@
 export type Span = [number, number]
+
+// Advance in recorded seconds. In guided playback each short interval gets at
+// least 1.5 seconds on screen at 1×, even if one frame crosses a boundary.
+export function advance(time: number, elapsed: number, guided: Span[] = []) {
+  for (const [start, end] of guided) {
+    if (time >= end || end <= start) continue
+    if (time + elapsed <= start) break
+    if (time < start) {
+      elapsed -= start - time
+      time = start
+    }
+    const scale = Math.min(1, (end - start) / 1.5)
+    const remaining = (end - time) / scale
+    if (elapsed < remaining) return time + elapsed * scale
+    elapsed -= remaining
+    time = end
+  }
+  return time + elapsed
+}
 export type Alarm = { seq: number; sent_us: number; received_us: number | null }
 export type Change = {
   kind: 'grant' | 'fallback' | 'rejected'
@@ -88,7 +107,8 @@ export function alarmFrame(alarms: Alarm[], time: number, deadline: number, focu
   let received = 0
   const moving = []
   for (const alarm of alarms) {
-    if (alarm.sent_us > now || (focus !== undefined && alarm.seq !== focus)) continue
+    if (alarm.sent_us > now) break // Validated sends are ordered by their 20 ms slots.
+    if (focus !== undefined && alarm.seq !== focus) continue
     const arrival = alarm.received_us
     if (arrival === null) continue // No path or time of loss was recorded.
     if (arrival <= now) {
@@ -136,13 +156,16 @@ export function format(value: number | null, digits = 1) {
 }
 
 export function installed(flow: Flow, initial: number, time: number) {
-  const active = flow.decisions
-    ?.filter((d) => d.kind !== 'rejected' && d.applied_us <= time * 1e6)
-    .at(-1)
-  return {
-    limit: (active?.installed_kbit ?? initial) / 1000,
-    fallback: active?.kind === 'fallback',
+  const changes = flow.decisions
+  if (changes) {
+    for (let i = changes.length - 1; i >= 0; i--) {
+      const change = changes[i]
+      if (change.kind !== 'rejected' && change.applied_us <= time * 1e6) {
+        return { limit: change.installed_kbit / 1000, fallback: change.kind === 'fallback' }
+      }
+    }
   }
+  return { limit: initial / 1000, fallback: false }
 }
 
 export async function fixture<T>(name: string, signal?: AbortSignal): Promise<T> {

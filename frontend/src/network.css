@@ -50,21 +50,25 @@
   line-height: 1.4;
   padding: 13px 0;
 }
-.scene svg:not(.lucide) {
-  width: 100%;
-  max-height: 232px;
-  display: block;
+.diagram {
   background:
     radial-gradient(#dfe9f6 0.8px, transparent 0.9px) 0 0 / 14px 14px,
     #f7faff;
   border-radius: 12px;
 }
+.scene .diagram {
+  width: 100%;
+  display: block;
+  max-height: 256px;
+}
+.scene .lucide {
+  width: auto;
+  height: auto;
+}
 .scene .device {
   color: #254f8e;
   fill: #e0edff;
   stroke-width: 1.6;
-  width: auto;
-  height: auto;
 }
 .scene text {
   font-size: 14px;
@@ -77,12 +81,23 @@
   fill: white;
   font-weight: 800;
 }
+.scene text.arrow-label {
+  font-size: 12px;
+}
 .scene .control {
   color: #7341b8;
 }
 .scene .offline {
-  color: #be3c21;
+  color: #65758c;
 }
+.scene .congested {
+  color: #b13623;
+}
+.scene .available {
+  color: #2459a1;
+}
+.scene .congested text,
+.scene .available text,
 .scene .control text,
 .scene .offline text {
   fill: currentColor;
@@ -126,6 +141,34 @@
 .scene .readout {
   gap: 14px;
 }
+.gateways .readout {
+  border: 0;
+  padding-bottom: 6px;
+}
+.usage {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 13px;
+  font-size: 13px;
+  color: var(--slate);
+}
+.usage > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.usage .meter {
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 6px;
+  background: #e6edf6;
+  overflow: hidden;
+  justify-content: start;
+  gap: 0;
+}
+.meter i + i {
+  box-shadow: inset 2px 0 white;
+}
 .interval + .metrics {
   margin-top: 9px;
 }
@@ -150,16 +193,21 @@
   .comparisons .readout {
     padding-block: 9px;
   }
-  .comparisons .scene svg:not(.lucide) {
-    max-height: 176px;
+  .comparisons .scene .diagram {
+    max-height: 212px;
+  }
+}
+@media (max-width: 1100px) {
+  .scene p {
+    min-height: 66px;
   }
 }
 @media (max-width: 1000px) {
-  .scene p {
-    min-height: 65px;
-  }
   .readout,
   .story {
+    font-size: 12px;
+  }
+  .usage {
     font-size: 12px;
   }
 }
@@ -182,6 +230,9 @@
     border: 0;
     gap: 7px;
   }
+  .stage .usage {
+    border: 0;
+  }
   .results {
     order: 1;
     padding-bottom: 12px;
@@ -190,7 +241,7 @@
     font-size: 12px;
   }
   .scene p {
-    min-height: 0;
+    min-height: 55px;
     font-size: 13px;
     padding: 9px 0;
   }
@@ -203,7 +254,7 @@
     margin-left: 0;
   }
   .scene text {
-    font-size: 16px;
+    font-size: 15px;
   }
   .readout {
     padding: 10px 0;

@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Play, Pause, RotateCcw } from 'lucide-react'
-import type { Span } from './model'
+import { advance, type Span } from './model'
 
 export const ReplayPending = createContext(false)
 
-export function useClock(duration: number, initial = 0, defaultSpeed = 1) {
+export function useClock(duration: number, initial = 0, defaultSpeed = 1, guided?: Span[]) {
   const pending = useContext(ReplayPending)
   const [range, setRange] = useState<Span>([0, duration])
   const [time, move] = useState(initial)
@@ -16,15 +16,23 @@ export function useClock(duration: number, initial = 0, defaultSpeed = 1) {
   const [start, end] = clip ?? range
   useEffect(() => {
     if (!playing) return
-    let previous = performance.now()
-    const timer = window.setInterval(() => {
-      const now = performance.now()
-      const seconds = (now - previous) / 1000
+    let previous: number | undefined
+    function frame(now: number) {
+      const seconds = (now - (previous ?? now)) / 1000
       previous = now
-      move((t) => Math.min(end, t + seconds * speed))
-    }, 32)
-    return () => clearInterval(timer)
-  }, [playing, speed, end])
+      if (seconds > 0) move((t) => Math.min(end, advance(t, seconds * speed, guided)))
+      id = requestAnimationFrame(frame)
+    }
+    function resetFrame() {
+      previous = undefined
+    }
+    let id = requestAnimationFrame(frame)
+    document.addEventListener('visibilitychange', resetFrame)
+    return () => {
+      cancelAnimationFrame(id)
+      document.removeEventListener('visibilitychange', resetFrame)
+    }
+  }, [playing, speed, end, guided])
   useEffect(() => {
     if (time >= end) play(false)
   }, [time, end])
@@ -53,14 +61,16 @@ export function useClock(duration: number, initial = 0, defaultSpeed = 1) {
     if (time >= end) move(start)
     play(!playing)
   }
-  return { time, range, clip, watch, speed, playing, setSpeed, seek, toggle, zoom }
+  return { time, range, clip, watch, speed, playing, setSpeed, seek, toggle, zoom, guided }
 }
 export type Clock = ReturnType<typeof useClock>
 
 export function Player({ clock }: { clock: Clock }) {
   const { playing, time, speed, seek, toggle, setSpeed } = clock
   const [start, end] = clock.clip ?? clock.range
-  const precision = clock.clip ? 3 : 2
+  const precision = clock.clip || clock.guided ? 3 : 2
+  // Never display the next event's timestamp during the 1 ms handoff.
+  const shown = clock.guided ? Math.floor(time * 1000) / 1000 : time
   return (
     <div className="player" inert={useContext(ReplayPending)}>
       <button className="primary" onClick={toggle}>
@@ -91,7 +101,7 @@ export function Player({ clock }: { clock: Clock }) {
         }}
       />
       <span className="timestamp">
-        <b>{time.toFixed(precision)}</b> / {end.toFixed(precision)} s
+        <b>{shown.toFixed(precision)}</b> / {end.toFixed(precision)} s
       </span>
       <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
         {(clock.clip ? [0.04, 0.1, 0.25, 0.5, 1, 2] : [0.25, 0.5, 1, 2]).map((n) => (

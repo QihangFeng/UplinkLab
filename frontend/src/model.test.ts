@@ -1,22 +1,39 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { alarmClip, alarmFrame, delay, flowOf, installed, summarize } from './model'
-import type { Batch, Flow } from './model'
+import { advance, alarmClip, alarmFrame, delay, flowOf, installed, summarize } from './model'
+import type { Batch, Flow, Span } from './model'
 
 function recording(name: string): Batch {
   return JSON.parse(readFileSync('public/replays/' + name + '.json', 'utf8'))
 }
 
+describe('guided playback', () => {
+  const spans: Span[] = [
+    [3.122, 3.123],
+    [7.683, 7.863],
+  ]
+  it('keeps both short handoffs visible without altering their recorded times', () => {
+    expect(advance(3.122, 0.75, spans)).toBeCloseTo(3.1225, 6)
+    expect(advance(7.683, 0.75, spans)).toBeCloseTo(7.773, 6)
+    expect(advance(3.122, 0.75)).toBeCloseTo(3.872)
+  })
+  it('carries the unused frame time across interval boundaries', () => {
+    expect(advance(3.12, 0.032, spans)).toBeCloseTo(3.12202, 6)
+    expect(advance(3.12, 1.512, spans)).toBeCloseTo(3.133, 6)
+    expect(advance(0, 10.682, spans)).toBeCloseTo(7.863, 6)
+  })
+})
+
 describe('measurement contract', () => {
   it('matches the Python report for seconds 2–4 of the first drop', () => {
     const trials = recording('drop').trials.filter((t) => t.repetition === 1)
-    expect(trials.map(t => t.policy).sort()).toEqual(['drr', 'fifo', 'prio'])
+    expect(trials.map((t) => t.policy).sort()).toEqual(['drr', 'fifo', 'prio'])
     for (const t of trials) {
       const stats = summarize(flowOf(t, 0), [2, 4], 100)
       expect(stats.sent).toBe(100)
       expect(stats.onTime).toBe(t.policy === 'fifo' ? 2 : 100)
       expect(stats.lost).toBe(t.policy === 'fifo' ? 1 : 0)
-      expect(stats.goodput! * 2 / 8e-6).toBeCloseTo(954232)
+      expect((stats.goodput! * 2) / 8e-6).toBeCloseTo(954232)
     }
   })
 
