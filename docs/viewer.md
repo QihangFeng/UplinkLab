@@ -27,7 +27,9 @@ Choose **Watch the outage** to follow the controller stopping, grants expiring a
 
 In **Worker recovery**, the recording places lease expiry and reassignment about one millisecond apart. **Slow down key events** gives the handoff and the gap between the two result submissions 1.5 seconds each at 1×. Uncheck it to play at the selected speed throughout. The timeline and event list always use recorded time. The expiry event marks when the database recorded expiry on reassignment. The diagram illustrates the injected pause and message paths. The recording does not identify every heartbeat or the precise time the worker paused.
 
-Slow motion changes playback only. Metrics still cover the labeled interval. Use **Back to full replay** to start from the beginning.
+Slow motion changes playback only. Metrics still cover the labeled interval. Use **Back to full replay** to start from the beginning. When playback stops at the end of a zoomed interval, the diagram and charts show its last second.
+
+Under **Run details and data**, download the selected trials as JSON. The original definition and full measurements stay intact. The `view` object records the displayed alarm deadline in milliseconds, the inclusive `start_s`, the exclusive `end_s` and, for a shared link, the selected gateway (A or B). Trial order matches the comparison from left to right.
 
 Use Play, the time slider or a chart click to move both cursors. The summary covers the displayed interval. Drag across a chart to zoom both policies to whole seconds. The byte counters cannot resolve fractions of a second. A selected interval includes its start and excludes its end. Alarm delivery uses actual send times and an inclusive deadline. The orange markers indicate late arrivals. A red cross and a gap indicate a lost alarm. Adjusting the deadline changes the classification in the browser without changing the recordings. The axes for alarm delay scale independently so small variations remain visible.
 

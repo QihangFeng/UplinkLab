@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import type { Page } from '@playwright/test'
 import type { Batch } from '../src/model'
@@ -95,6 +96,49 @@ test('trial selection, policies, thresholds and drag zoom stay synchronized', as
   await page.getByRole('button', { name: 'Pause' }).click()
   await page.getByLabel('Restart replay').click()
   await expect(page.locator('.timestamp b')).toHaveText('0.00')
+})
+
+test('zoom ends on the selected second and exports its comparison settings', async ({ page }) => {
+  const time = page.getByLabel('Replay time')
+  const right = page.getByTestId('policy-1')
+  async function zoomToEnd(at: string) {
+    await time.fill(at)
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await time.press('End')
+  }
+  async function download() {
+    await page.getByText('Run details and data').click()
+    const ready = page.waitForEvent('download')
+    await page.getByRole('button', { name: /Download selected/ }).click()
+    return JSON.parse(await readFile(await (await ready).path(), 'utf8'))
+  }
+  await page.goto('/')
+  await page.getByLabel('Increase deadline').click()
+  await zoomToEnd('1.500')
+  await expect(time).toHaveValue('2')
+  await expect(page.locator('.status')).toContainText('Upload · 12 Mbps')
+  await expect(right.locator('.diagram')).toContainText('Link · 12 Mbps')
+  await expect(right.locator('.capacity')).toContainText('12 Mbps capacity')
+  const queue = await download()
+  expect(queue.view).toEqual({ alarm_deadline_ms: 110, start_s: 1, end_s: 2 })
+  expect(queue.definition.alarm_deadline_ms).toBe(100)
+  expect(queue.trials[0].raw.tcp_bytes_per_second).toHaveLength(6)
+
+  await page.getByRole('link', { name: 'Gateways' }).click()
+  await page.getByLabel('Gateway', { exact: true }).selectOption('0')
+  await zoomToEnd('3.500')
+  await expect(time).toHaveValue('4')
+  await expect(page.locator('.status')).toContainText('Provider 12 Mbps')
+  await expect(right.locator('.usage')).toContainText('TCP received · 3–4 s')
+  await expect(right.locator('.capacity')).toContainText('12 Mbps capacity')
+  const shared = await download()
+  expect(shared.view).toEqual({
+    alarm_deadline_ms: shared.definition.alarm_deadline_ms, start_s: 3, end_s: 4, gateway: 'A',
+  })
+  await page.getByRole('button', { name: /Reset zoom/ }).click()
+  await time.fill('4')
+  await expect(page.locator('.status')).toContainText('Provider 8 Mbps')
+  await expect(right.locator('.usage')).toContainText('TCP received · 4–5 s')
 })
 
 test('slow motion follows the same alarm across both policies and the delay plots', async ({

@@ -35,6 +35,7 @@ function Policy({
   rates,
   deadline,
   clock,
+  frameTime,
   gateway,
   focus,
 }: {
@@ -45,6 +46,7 @@ function Policy({
   rates: number[]
   deadline: number
   clock: Clock
+  frameTime: number
   gateway: number
   focus?: number
 }) {
@@ -73,7 +75,7 @@ function Policy({
       [range[1], installed(flow, initial, range[1]).limit],
     ] as Point[]
   }, [flow, initial, range])
-  const current = installed(flow, initial ?? 0, clock.time)
+  const current = installed(flow, initial ?? 0, frameTime)
   const maxDelay = useMemo(
     () =>
       alarms.reduce(
@@ -82,7 +84,7 @@ function Policy({
       ),
     [alarms, range],
   )
-  const now = Math.min(range[1] - 1, Math.floor(clock.time))
+  const now = Math.min(range[1] - 1, Math.floor(frameTime))
   const highlight =
     focus == null ? undefined : alarms[flow.alarms.findIndex((a) => a.seq === focus)]
   const sample = highlight
@@ -116,12 +118,12 @@ function Policy({
           </span>
         </div>
         {trial.raw.gateways ? (
-          <GatewayReplay trial={trial} time={clock.time} capacity={rates[now]} selected={gateway} />
+          <GatewayReplay trial={trial} time={frameTime} capacity={rates[now]} selected={gateway} />
         ) : (
           <QueueReplay
             trial={trial}
             rates={rates}
-            time={clock.time}
+            time={frameTime}
             capacity={rates[now]}
             deadline={deadline}
             focus={focus}
@@ -211,7 +213,7 @@ function Policy({
                   ? 'Static'
                   : 'Coordinated'}
             </span>
-            <span>{gateway === 0 && clock.time < 3 ? 'Light demand' : 'Backlogged'}</span>
+            <span>{gateway === 0 && frameTime < 3 ? 'Light demand' : 'Backlogged'}</span>
           </div>
         )}
       </div>
@@ -219,12 +221,19 @@ function Policy({
   )
 }
 
-function Evidence({ batch, trials }: { batch: Batch; trials: Trial[] }) {
+type ReplayView = {
+  alarm_deadline_ms: number
+  start_s: number
+  end_s: number
+  gateway?: 'A' | 'B'
+}
+
+function Evidence({ batch, trials, view }: { batch: Batch; trials: Trial[]; view: ReplayView }) {
   function download() {
     const link = document.createElement('a')
     link.download = 'uplinklab-replay.json'
     link.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ ...batch, trials })], { type: 'application/json' }),
+      new Blob([JSON.stringify({ ...batch, trials, view })], { type: 'application/json' }),
     )
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
@@ -308,7 +317,10 @@ export function Compare({
   )
   const [a, b] = stats
   const difference = b ? b.onTime - a.onTime : 0
-  const bucket = Math.min(duration - 1, Math.floor(clock.time))
+  // The slider can stop at the exclusive end of a zoom. Sample the last
+  // recorded microsecond there, while preserving final arrivals at trial end.
+  const frameTime = end < duration && clock.time === end ? end - 1e-6 : clock.time
+  const bucket = Math.min(duration - 1, Math.floor(frameTime))
   const rate = rates[bucket]
   const previous = useMemo(
     () =>
@@ -322,7 +334,7 @@ export function Compare({
     () => trials.flatMap((t) => t.raw.controller ?? []).sort((a, b) => a.us - b.us),
     [trials],
   )
-  const event = controllerEvents.filter((e) => e.us <= clock.time * 1e6).at(-1)
+  const event = controllerEvents.filter((e) => e.us <= frameTime * 1e6).at(-1)
   const update = (value: number) => setDeadline(Math.min(1000, Math.max(1, Math.round(value))))
   function change(index: number, policy: string) {
     setPair(
@@ -458,10 +470,8 @@ export function Compare({
       </section>
       {shared ? (
         <div className="status">
-          <b>{clock.time < 3 ? 'A sends 2 Mbps' : 'Both gateways busy'}</b>
-          <span>
-            Provider {format(rates[Math.min(duration - 1, Math.floor(clock.time))], 2)} Mbps
-          </span>
+          <b>{frameTime < 3 ? 'A sends 2 Mbps' : 'Both gateways busy'}</b>
+          <span>Provider {format(rate, 2)} Mbps</span>
           {batch.definition.controller_fault !== 'none' && (
             <span>Injected restart · {event?.kind ?? 'scheduled at 5 s'}</span>
           )}
@@ -495,6 +505,7 @@ export function Compare({
             change={(policy) => change(i, policy)}
             rates={rates}
             clock={clock}
+            frameTime={frameTime}
             deadline={deadline}
             focus={clock.clip ? clip?.seq : undefined}
           />
@@ -561,7 +572,16 @@ export function Compare({
           <span>Changing the deadline recalculates these results in your browser.</span>
         </p>
       </div>
-      <Evidence batch={batch} trials={trials} />
+      <Evidence
+        batch={batch}
+        trials={trials}
+        view={{
+          alarm_deadline_ms: deadline,
+          start_s: start,
+          end_s: end,
+          gateway: shared ? (gateway === 0 ? 'A' : 'B') : undefined,
+        }}
+      />
     </>
   )
 }
