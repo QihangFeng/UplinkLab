@@ -186,6 +186,8 @@ class Service(unittest.TestCase):
         self.assertEqual(call(url, path + "/results"), [])
         receipt = call(url, endpoint, current)
         self.assertEqual(call(url, endpoint, current), receipt)
+        reordered = dict(current, evidence=dict(reversed(evidence.items())))
+        self.assertEqual(call(url, endpoint, reordered), receipt)
         call(url, endpoint, late, expected=409)
         conflict = dict(current, evidence=dict(evidence, events=evidence["events"] + "changed"))
         call(url, endpoint, conflict, expected=409)
@@ -251,7 +253,7 @@ class Service(unittest.TestCase):
         self.assertEqual([h["outcome"] for h in state()["history"]], ["expired", "accepted"])
         snapshot = state()
         endpoint = f"/work/{snapshot['id']}/result"
-        body = dict(worker="b", attempt=2, evidence=dict(sorted(accepted["evidence"].items())))
+        body = dict(worker="b", attempt=2, evidence=accepted["evidence"].copy())
         receipt = call(second, endpoint, body)
         self.assertEqual(receipt["receipt"], accepted["receipt"])
         body["evidence"]["events"] += "changed"

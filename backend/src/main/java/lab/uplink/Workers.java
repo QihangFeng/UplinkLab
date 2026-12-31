@@ -133,11 +133,14 @@ class Workers {
         var row = rows.getFirst();
         if (!row.get("attempt").equals(s.attempt()) || !s.worker().equals(row.get("owner")))
             throw reject(id, s);
-        var hash = digest(s.evidence());
         if ("completed".equals(row.get("state"))) {
-            var saved = db.queryForMap("SELECT receipt,digest FROM results WHERE trial=?", id);
-            if (!hash.equals(saved.get("digest"))) throw reject(id, s);
-            return Map.of("receipt", (UUID) saved.get("receipt"));
+            // JSONB ignores object key order, including for rows written before
+            // this check. The raw measurements and event log remain exact strings.
+            var receipts = db.queryForList(
+                    "SELECT receipt FROM results WHERE trial=? AND evidence=?::jsonb",
+                    UUID.class, id, s.evidence().toString());
+            if (receipts.isEmpty()) throw reject(id, s);
+            return Map.of("receipt", receipts.getFirst());
         }
         if (!"running".equals(row.get("state"))) throw reject(id, s);
         var request = contract.mapper.createObjectNode();
@@ -152,7 +155,7 @@ class Workers {
         UUID receipt = UUID.randomUUID();
         db.update("""
             INSERT INTO results(trial,receipt,digest,evidence,metrics) VALUES(?,?,?,?::jsonb,?::jsonb)
-            """, id, receipt, hash, s.evidence().toString(), metrics.toString());
+            """, id, receipt, digest(s.evidence()), s.evidence().toString(), metrics.toString());
         finishAttempt(id, s.attempt(), "accepted");
         return Map.of("receipt", receipt);
     }
