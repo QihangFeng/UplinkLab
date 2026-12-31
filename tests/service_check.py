@@ -299,9 +299,11 @@ class Service(unittest.TestCase):
         result, = wait_for(lambda: call(url, path + "/results"), 85)
         self.assertEqual([g["sent"] for g in result["metrics"]["gateways"]], [600, 600])
         raw = json.loads(result["evidence"]["raw"])
-        for gateway in raw["gateways"]:
+        for gateway, metrics in zip(raw["gateways"], result["metrics"]["gateways"], strict=True):
             changes = gateway["decisions"]
             self.assertTrue(any(d["installed_kbit"] == 1000 and d["kind"] == "fallback" for d in changes))
+            lag = max(d["applied_us"] - d["expires_us"] for d in changes if d["kind"] == "fallback")
+            self.assertEqual(metrics["max_fallback_lag_ms"], lag / 1000)
             self.assertEqual(changes[-1]["generation"], 2)
             stale = next(d for d in changes if d["kind"] == "rejected")
             self.assertLess(stale["rejected_version"], stale["version"])

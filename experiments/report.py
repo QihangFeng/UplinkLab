@@ -127,15 +127,17 @@ def report(folder):
                 coordination.append(f"| {window} | {rep} | {policy} | "
                                     f"{a['early_mbit_s'] + b['early_mbit_s']:.3f} | "
                                     f"{a['fallback_ms']:.1f} / {b['fallback_ms']:.1f} | "
+                                    f"{fmt(a['max_fallback_lag_ms'])} / {fmt(b['max_fallback_lag_ms'])} | "
                                     f"{result['above_ms']:.1f} | {result['peak_kbit']} | "
                                     f"{result['unused_kbit']:.0f} |")
     if coordination:
         lines.extend(["", "## Shared uplink", "",
                       "Early TCP covers the first three seconds before demand shifts. "
                       "Excess and unused budget compare installed ceilings with the provider rate.", "",
-                      "| Window | Repeat | Policy | Early TCP Mbit/s | Fallback A/B ms | "
+                      "Fallback lag measures the time from grant expiry to the local limit taking effect.", "",
+                      "| Window | Repeat | Policy | Early TCP Mbit/s | Fallback A/B ms | Max fallback lag A/B ms | "
                       "Above budget ms | Peak excess kbit/s | Mean unused kbit/s |",
-                      "|---|---:|---|---:|---:|---:|---:|---:|", *coordination])
+                      "|---|---:|---|---:|---:|---:|---:|---:|---:|", *coordination])
     if rejected:
         lines.extend(["", "## Excluded blocks", ""])
         for (window, rep), reasons in rejected.items():

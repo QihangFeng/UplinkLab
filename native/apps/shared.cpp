@@ -110,6 +110,12 @@ Json agent(int id, Session& network, const ControllerProcess& controller,
         record("grant");
         return true;
     };
+    // Never deliberately sleep through a lease boundary, even on reconnect.
+    auto pause = [&](std::chrono::microseconds interval) {
+        const auto now = monotonic_us();
+        const auto wake = now + wait_us(now, r.expires_us(), interval.count());
+        std::this_thread::sleep_until(std::min(time.end, Clock::time_point(std::chrono::microseconds(wake))));
+    };
     control::Grant previous;
     std::this_thread::sleep_until(time.start);
     while (Clock::now() < time.end) {
@@ -120,7 +126,7 @@ Json agent(int id, Session& network, const ControllerProcess& controller,
         }
         if (access(controller.path.c_str(), F_OK)) {
             stub.reset();
-            std::this_thread::sleep_for(25ms);
+            pause(25ms);
             continue;
         }
         if (!stub) {
@@ -129,9 +135,10 @@ Json agent(int id, Session& network, const ControllerProcess& controller,
         }
         // End a blocked stream by grant expiry, even when the server stalls.
         grpc::ClientContext context;
-        auto remaining = r.expires_us() ? r.expires_us() - monotonic_us() : lifetime_us;
+        auto remaining = wait_us(monotonic_us(), r.expires_us(), 350000);
+        if (!remaining) continue;
         context.set_deadline(std::chrono::system_clock::now() +
-                             std::chrono::microseconds(std::min<int64_t>(350000, remaining)));
+                             std::chrono::microseconds(remaining));
         auto stream = stub->Coordinate(&context);
         while (Clock::now() < time.end) {
             if (r.expires_us() && monotonic_us() >= r.expires_us()) break;
@@ -153,13 +160,13 @@ Json agent(int id, Session& network, const ControllerProcess& controller,
                 }
                 previous = grant;
             }
-            std::this_thread::sleep_for(100ms);
+            pause(100ms);
         }
         stream->WritesDone();
         auto status = stream->Finish();
         if (!status.ok() && status.error_code() != grpc::StatusCode::DEADLINE_EXCEEDED)
             stub.reset();
-        std::this_thread::sleep_for(25ms);
+        pause(25ms);
     }
     return events;
 }

@@ -53,10 +53,15 @@ def analyze_shared(config, policy, window, data, events, measure):
         metrics = measure(g, seconds, data["deadline_us"])
         metrics["early_mbit_s"] = sum(g["tcp_bytes_per_second"][:3]) * 8e-6 / 3
         metrics["fallback_ms"] = 0
+        metrics["max_fallback_lag_ms"] = None
         fallback = None
         for d in g["decisions"]:
             if d["kind"] == "fallback":
                 fallback = d["applied_us"]
+                lag = fallback - d["expires_us"]
+                if lag < 0:
+                    raise ValueError("fallback applied before grant expiry")
+                metrics["max_fallback_lag_ms"] = max(metrics["max_fallback_lag_ms"] or 0, lag / 1000)
             if d["kind"] == "grant" and fallback is not None:
                 metrics["fallback_ms"] += (d["applied_us"] - fallback) / 1000
                 fallback = None

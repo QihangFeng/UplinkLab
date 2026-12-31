@@ -1,4 +1,5 @@
 #include "allocation/policy.hpp"
+#include "allocation/control.hpp"
 
 #include <stdexcept>
 
@@ -21,4 +22,15 @@ int main() {
     require(!newer(2, 4, 2, 4, 0, 10));
     require(!newer(2, 4, 3, 1, 10, 10));
     require(newer(2, 4, 3, 1, 0, 10));
+    Reservation peer;
+    peer.issue(5000, 10);
+    require(wait_us(peer.expiry - 1000, peer.expiry, 25000) == 1000);
+    require(wait_us(peer.expiry, peer.expiry, 100000) == 0);
+    require(wait_us(peer.expiry + 1, peer.expiry, 100000) == 0);
+    require(wait_us(100, 0, 25000) == 25000);
+    peer.issue(2000, peer.expiry + 1);
+    peer.observe(1000, false);
+    require(peer.kbit == 5000);
+    peer.observe(1000, true);
+    require(peer.kbit == fallback_kbit);
 }

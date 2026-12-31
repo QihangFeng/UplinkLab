@@ -15,8 +15,7 @@ using namespace uplink::control;
 namespace {
 struct Peer {
     int demand = fallback_kbit;
-    int reserved = fallback_kbit;
-    int64_t expiry = 0;
+    Reservation reservation;
     uint64_t sequence = 0;
     uint64_t issued = 0;
 };
@@ -36,16 +35,9 @@ class Service final : public Controller::Service {
         if (r.sequence() <= self.sequence || now - r.sampled_us() >= lifetime_us) return {};
         self.sequence = r.sequence();
         self.demand = r.demand_kbit();
-        // A reduction frees capacity only when the gateway confirms it.
-        if (r.generation() == generation && r.version() == self.issued)
-            self.reserved = r.installed_kbit();
-        else
-            self.reserved = std::max(self.reserved, r.installed_kbit());
-        self.expiry = std::max(self.expiry, r.expires_us());
-        if (now >= other.expiry) {
-            other.reserved = fallback_kbit;
-            other.demand = fallback_kbit;
-        }
+        self.reservation.observe(r.installed_kbit(),
+            r.generation() == generation && r.version() == self.issued);
+        if (now >= other.reservation.expiry) other.demand = fallback_kbit;
         const int capacity = r.capacity_kbit();
         const Pair floor{fallback_kbit, fallback_kbit};
         Plan plan = weighted_policy
@@ -53,9 +45,8 @@ class Service final : public Controller::Service {
             : Plan{{capacity / 2, capacity / 2}, false};
         // On a new generation, reconcile both installed limits before lending.
         int rate = other.sequence ? plan.rates[r.gateway()] : fallback_kbit;
-        rate = std::min(rate, std::max(fallback_kbit, capacity - other.reserved));
-        self.reserved = std::max(self.reserved, rate);
-        self.expiry = now + lifetime_us;
+        rate = std::min(rate, std::max(fallback_kbit, capacity - other.reservation.kbit));
+        self.reservation.issue(rate, now);
         Grant grant;
         grant.set_trial(trial);
         grant.set_generation(generation);
@@ -63,7 +54,7 @@ class Service final : public Controller::Service {
         grant.set_gateway(r.gateway());
         grant.set_rate_kbit(rate);
         grant.set_shortfall(plan.shortfall);
-        grant.set_expires_us(self.expiry);
+        grant.set_expires_us(self.reservation.expiry);
         return grant;
     }
 

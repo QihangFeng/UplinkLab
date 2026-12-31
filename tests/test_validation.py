@@ -9,9 +9,21 @@ import yaml
 from benchmark_report import qualifies, summarize
 from experiments.definition import duration
 from experiments.report import measure
+from experiments.shared import analyze_shared
 
 
 class Validation(unittest.TestCase):
+    def test_recorded_fallback_lag(self):
+        batch = json.loads(Path("frontend/public/replays/shared.json").read_bytes())
+        config = batch["definition"]
+        expected = {"fixed_caps": [None, None], "equal_shares": [31.824, 6.083],
+                    "weighted_demand": [5.384, 5.428]}
+        for trial in batch["trials"]:
+            window = config["link_profile"]["windows"][trial["window"]]
+            result = analyze_shared(config, trial["policy"], window, trial["raw"], b"", measure)
+            self.assertEqual([g["max_fallback_lag_ms"] for g in result["gateways"]],
+                             expected[trial["policy"]])
+
     def test_report_matches_viewer_interval(self):
         # Rebase the selected two seconds to the standalone report's zero origin.
         batch = json.loads(Path("frontend/public/replays/drop.json").read_bytes())
