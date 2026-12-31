@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Cloud, Laptop, LockKeyhole, Network, Server } from 'lucide-react'
-import { alarmFrame, delay, flowOf, format, installed } from './model'
-import type { Flow, Trial } from './model'
+import { alarmFrame, alarmsInRange, delay, flowOf, format, installed } from './model'
+import type { Flow, Span, Trial } from './model'
 import './network.css'
 
 const rule: Record<string, string> = {
@@ -74,11 +74,13 @@ export function QueueReplay({
   deadline,
   focus,
   rates,
-}: Scene & { deadline: number; focus?: number; rates: number[] }) {
+  range,
+  ended,
+}: Scene & { deadline: number; focus?: number; rates: number[]; range: Span; ended: boolean }) {
   const flow = flowOf(trial, 0)
-  const ended = time >= flow.tcp_bytes_per_second.length
+  const alarms = useMemo(() => alarmsInRange(flow, range), [flow, range])
   const { moving, last, onTime, received } = alarmFrame(
-    flow.alarms,
+    alarms,
     ended ? Infinity : time,
     deadline,
     focus,
@@ -220,7 +222,7 @@ export function QueueReplay({
           </>
         ) : (
           <>
-            <strong>{ended ? 'Final arrivals' : 'Arrived so far'}</strong>
+            <strong>{ended ? 'Final arrivals' : 'Arrived so far'} · {range[0]}–{range[1]} s</strong>
             <span className="met">{onTime} on time</span>
             <span className={received > onTime ? 'miss' : ''}>{received - onTime} late</span>
           </>
@@ -279,7 +281,8 @@ function ControlLink({
 
 export function GatewayReplay({ trial, time, capacity, selected }: Scene & { selected: number }) {
   const fixed = trial.policy === 'fixed_caps'
-  const stopped = trial.raw.controller?.filter((e) => e.us <= time * 1e6).at(-1)?.kind === 'stopped'
+  const event = trial.raw.controller?.filter((e) => e.us <= time * 1e6).at(-1)
+  const stopped = event?.kind === 'stopped'
   const flows = trial.raw.gateways!
   const second = Math.min(Math.floor(time), flows[0].tcp_bytes_per_second.length - 1)
   const routes = flows.map((flow, i) => ({
@@ -403,6 +406,10 @@ export function GatewayReplay({ trial, time, capacity, selected }: Scene & { sel
       </svg>
       <div className="readout">
         <strong>Limits · {format(total, 2)} Mbps</strong>
+        <span className={stopped ? 'miss' : ''}>
+          {fixed ? 'No controller' : stopped ? 'Controller offline'
+            : event?.kind === 'restarted' ? 'Controller restarted' : 'Controller online'}
+        </span>
         <span className={over || fallback ? 'miss' : 'met'}>
           {over ? 'Over capacity' : fallback ? 'Fallback' : 'Within capacity'}
         </span>

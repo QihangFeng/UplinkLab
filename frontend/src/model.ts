@@ -128,9 +128,14 @@ export function alarmFrame(alarms: Alarm[], time: number, deadline: number, focu
   return { last, moving, onTime, received }
 }
 
-// Whole-second, half-open windows match the receiver's byte buckets.
-export function summarize(flow: Flow, [start, end]: Span, deadline: number) {
-  const samples = flow.alarms.filter((a) => a.sent_us >= start * 1e6 && a.sent_us < end * 1e6)
+// Count alarms by send time, including those that arrive after the window closes.
+export function alarmsInRange(flow: Flow, [start, end]: Span) {
+  return flow.alarms.filter((a) => a.sent_us >= start * 1e6 && a.sent_us < end * 1e6)
+}
+
+export function summarize(flow: Flow, range: Span, deadline: number) {
+  const [start, end] = range
+  const samples = alarmsInRange(flow, range)
   const delivered = samples
     .map(delay)
     .filter((d): d is number => d != null)

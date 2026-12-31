@@ -141,6 +141,60 @@ test('zoom ends on the selected second and exports its comparison settings', asy
   await expect(right.locator('.usage')).toContainText('TCP received · 4–5 s')
 })
 
+test('zoom counts only alarms sent in the window and includes late arrivals at the end', async ({ page }) => {
+  await page.goto('/')
+  const time = page.getByLabel('Replay time')
+  const fifo = page.getByTestId('policy-0').locator('.readout')
+  const priority = page.getByTestId('policy-1').locator('.readout')
+  await time.fill('2.500')
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(priority).toContainText('2–3 s')
+  await expect(priority).toContainText('0 on time')
+  await time.press('End')
+  await expect(priority).toContainText('50 on time')
+  await expect(fifo).toContainText('49 late')
+  await expect(page.getByTestId('policy-0').locator('.interval')).toContainText('49 late · 1 lost')
+  await time.press('Home')
+  await expect(fifo).toContainText('0 late')
+})
+
+test('each controller follows its own outage even after swapping policies', async ({ page }) => {
+  await page.goto('/#gateways')
+  await page.getByLabel('Left policy').selectOption('equal_shares')
+  const left = page.getByTestId('policy-0').locator('.readout')
+  const right = page.getByTestId('policy-1').locator('.readout')
+  // The recorded controllers stopped at 5.016379 and 5.014904 seconds.
+  await page.getByLabel('Replay time').fill('5.015')
+  await expect(left).toContainText('Controller online')
+  await expect(right).toContainText('Controller offline')
+  await page.getByLabel('Swap policies').click()
+  await expect(left).toContainText('Controller offline')
+  await expect(right).toContainText('Controller online')
+  await page.getByLabel('Replay time').fill('6.100')
+  await expect(left).toContainText('Controller restarted')
+})
+
+test('a shared batch with one policy shows and exports one trial', async ({ page }) => {
+  await page.route('**/replays/shared.json', async (route) => {
+    const response = await route.fetch()
+    const data: Batch = await response.json()
+    data.definition.allocation_policies = ['fixed_caps']
+    data.trials = data.trials.filter((t) => t.policy === 'fixed_caps')
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto('/#gateways')
+  await expect(page.getByLabel('Left policy')).toBeDisabled()
+  await expect(page.locator('.policy')).toHaveCount(1)
+  await expect(page.getByLabel('Swap policies')).toHaveCount(0)
+  await expect(page.getByText('Watch the outage')).toHaveCount(0)
+  await expect(page.locator('.finding')).toContainText('415 of 600 alarms')
+  await page.getByText('Run details and data').click()
+  const ready = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Download selected/ }).click()
+  const result = JSON.parse(await readFile(await (await ready).path(), 'utf8'))
+  expect(result.trials).toHaveLength(1)
+})
+
 test('slow motion follows the same alarm across both policies and the delay plots', async ({
   page,
 }) => {

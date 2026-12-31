@@ -97,6 +97,7 @@ function Policy({
           <span className="dot" />
           <select
             aria-label={side === 0 ? 'Left policy' : 'Right policy'}
+            disabled={options.length === 1}
             value={trial.policy}
             onChange={(e) => change(e.target.value)}
             style={{ width: 'auto' }}
@@ -122,6 +123,8 @@ function Policy({
         ) : (
           <QueueReplay
             trial={trial}
+            range={range}
+            ended={clock.time >= range[1]}
             rates={rates}
             time={frameTime}
             capacity={rates[now]}
@@ -281,8 +284,8 @@ export function Compare({
   const [gateway, setGateway] = useState(1)
   const group = useMemo(() => batch.trials.filter((t) => blockId(t) === block), [batch, block])
   const options = batch.definition.allocation_policies ?? batch.definition.queue_policies!
-  const [pair, setPair] = useState(
-    [options[0], options[shared ? options.length - 1 : 1]].filter(Boolean),
+  const [pair, setPair] = useState(() =>
+    shared && options.length > 1 ? [options[0], options.at(-1)!] : options.slice(0, 2),
   )
   const trials = useMemo(
     () => pair.map((policy) => group.find((t) => t.policy === policy)!),
@@ -330,11 +333,6 @@ export function Compare({
         .find((value) => value !== rate),
     [rates, bucket, rate],
   )
-  const controllerEvents = useMemo(
-    () => trials.flatMap((t) => t.raw.controller ?? []).sort((a, b) => a.us - b.us),
-    [trials],
-  )
-  const event = controllerEvents.filter((e) => e.us <= frameTime * 1e6).at(-1)
   const update = (value: number) => setDeadline(Math.min(1000, Math.max(1, Math.round(value))))
   function change(index: number, policy: string) {
     setPair(
@@ -472,9 +470,7 @@ export function Compare({
         <div className="status">
           <b>{frameTime < 3 ? 'A sends 2 Mbps' : 'Both gateways busy'}</b>
           <span>Provider {format(rate, 2)} Mbps</span>
-          {batch.definition.controller_fault !== 'none' && (
-            <span>Injected restart · {event?.kind ?? 'scheduled at 5 s'}</span>
-          )}
+          {clip && <span>Injected outage · see each controller below</span>}
         </div>
       ) : (
         <div className="status">
@@ -484,8 +480,8 @@ export function Compare({
             {format(rate, 2)} Mbps
           </b>
           <span>
-            {clock.time === duration
-              ? 'Final counts include alarms received after the upload ended.'
+            {clock.time === end
+              ? 'Final counts include later arrivals for alarms sent in this interval.'
               : clock.clip
                 ? 'Watch one alarm in slow motion. It turns red if it misses the ' +
                   deadline +
