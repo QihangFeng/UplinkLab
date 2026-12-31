@@ -7,7 +7,7 @@ A device is backing up files when it needs to send an urgent alarm. If its inter
 
 **UplinkLab** runs that experiment on Linux. It sends alarms alongside a real TCP upload, varies the available bandwidth, and compares how different queue policies affect both alarm delivery and upload speed.
 
-[Live demo](https://qihangfeng.github.io/UplinkLab/) **|** [Recorded trials](frontend/public/replays) **|** [Engineering notes](docs/ENGINEERING_NOTES.md) **|** [Project proposal](docs/PROJECT_PROPOSAL.md)
+[Live demo](https://qihangfeng.github.io/UplinkLab/) **|** [Recorded trials](frontend/public/replays) **|** [Engineering notes](docs/ENGINEERING_NOTES.md) **|** [Original design proposal](docs/PROJECT_PROPOSAL.md)
 
 [Getting started](#getting-started) **|** [Results](#results) **|** [System architecture](#system-architecture) **|** [Tech stack](#tech-stack) **|** [How it works](#how-it-works) **|** [Benchmarks](docs/validation.md) **|** [Credits](#credits)
 

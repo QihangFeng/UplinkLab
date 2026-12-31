@@ -1,16 +1,16 @@
 # UplinkLab — Distributed Network Emulation & Bandwidth Optimization Platform
 
-**Project proposal · Qihang Feng**
+**Original design proposal · Qihang Feng**
 
-**Status** — Project selection, technical research and laptop feasibility tests are complete. Application development has yet to begin.
+> This document describes the original plan for UplinkLab. Phase 1 is complete. See the [README](../README.md) for the current implementation, the [validation report](validation.md) for measured results, and the [live demo](https://qihangfeng.github.io/UplinkLab/) for recorded experiments. Phase 2 remains a proposed extension.
 
 **Environment** — One Windows laptop running Ubuntu under WSL2, with no paid infrastructure planned.
 
 ## Executive summary
 
-The primary goal is to broaden my portfolio for Canadian new graduate software engineering roles. The project connects a Java backend, concurrent C++ software and Linux networking through a practical question. **When several gateways share a fluctuating uplink, how can an operator keep alarms on time while moving as much backup data as possible?**
+**When several gateways share a fluctuating uplink, how can an operator keep alarms on time while moving as much backup data as possible?**
 
-**Phase 1 is the priority. Build and demonstrate the experiment platform using established policies.** The platform is a complete portfolio project once an engineer can reproduce a comparison, inspect the measurements and verify recovery after a failure. The public demo must work with the baselines alone.
+**Phase 1 focuses on the experiment platform.** Engineers should be able to compare established policies, reproduce a trial, inspect the measurements and verify recovery after a failure. The public demo must work with the baselines alone.
 
 **Phase 2 is a later extension.** Once baseline experiments expose a repeatable limitation, we can design our own bandwidth allocation algorithm and evaluate it through the same platform. Phase 1 can ship independently of that work.
 
@@ -25,24 +25,7 @@ Both distributed layers belong to Phase 1. The scheduler coordinates experiments
 
 A worker runs **one complete network scenario per trial**, including all participating gateways. Adding a worker runs another independent trial. Adding a gateway changes the network being studied. This distinction makes it possible to test a controller outage without accidentally triggering a scheduler retry.
 
-**A public, interactive live demo is a core deliverable.** A recruiter should be able to open it from the portfolio or repository README, inspect a bandwidth drop and understand a policy trade-off within a minute, without installing software or signing in.
-
-## Motivation and portfolio fit
-
-My existing work covers Python, AI agent evaluation, machine learning and robotics experiments, React and TypeScript, REST APIs, SQL, automated testing and Rust data structures. My coursework includes C++, Java, operating systems and networking. The gap is visible engineering work that connects those subjects in a running system.
-
-Arista Networks’ Software Engineer New Grad role prompted the original discussion about C++ and Linux. A review of Canadian early-career roles also identified recurring demand for Java, Spring and backend services. Both directions appeared in my application history. The review did not establish a reliable percentage increase in job eligibility.
-
-| Target roles | Evidence the project is designed to produce |
-| --- | --- |
-| Backend and platform engineering | A Spring Boot API, persisted experiments, transactional job assignment and recovery from worker failure |
-| Full-stack engineering and data visualization | A React and TypeScript frontend, synchronized D3.js visualizations, tested data transformations and automated deployment |
-| C++ and Linux systems engineering | Socket programming, concurrent traffic generation, resource ownership, timing and profiling |
-| Networking and infrastructure | Reproducible congestion experiments, Linux traffic control and analysis of latency, loss and throughput |
-| Distributed systems and performance engineering | Concurrent work claims, retry safety, versioned rate grants, fault injection and measured limits on parallel execution |
-| Site reliability and DevOps | A reproducible Docker Compose environment, Prometheus metrics, Grafana dashboards and recovery timelines |
-
-The strongest portfolio evidence is a working system whose design decisions, measurements and failure cases I can explain and reproduce.
+**A public, interactive demo is a core deliverable.** Within a minute of opening the demo, a visitor should be able to inspect a bandwidth drop and explain how the choice of policy affects alarm delivery and backup speed. The demo should require no installation or sign-in.
 
 ## Use case and experimental controls
 
@@ -335,7 +318,7 @@ GitHub Actions runs Java and C++ tests for ownership, message ordering and alloc
 
 ## Interactive experiment visualization and live demo
 
-The presentation follows the paired replay design of my [PushT demo](https://qihangfeng.github.io/efficient-robotic-pushing-with-diffusion-policy/). Each comparison holds the link profile and workload constant so that a visitor can isolate the effect of changing one policy.
+The presentation follows the paired replay design of the [PushT demo](https://qihangfeng.github.io/efficient-robotic-pushing-with-diffusion-policy/). Each comparison holds the link profile and workload constant so that a visitor can isolate the effect of changing one policy.
 
 The opening view shows a featured capacity drop with FIFO and one alternative side by side. A shared time cursor links the configured uplink rate, alarm delivery delay and TCP goodput. The visitor can play, pause, scrub through the event and switch policies. Missed deadlines and lost alarms have distinct markers. A plain-language summary explains the trade-off in delivered alarms and backup throughput. A second example shows where a policy falls short, based on the measured trials.
 
@@ -365,9 +348,9 @@ The report pairs a policy comparison table with a timeline of rate changes, alar
 | Does the recommendation generalize? | Select settings on earlier windows and evaluate on later windows. Check source IDs and time ranges for overlap, including duplicate or derived windows. Report the worst window, sample counts and variation across repetitions. |
 | Can the platform be trusted? | Compare configured and observed conditions, test recovery after a worker exits and compare sequential with concurrent runs for timing distortion. Repeat a matched trial with minimal and full instrumentation to quantify measurement overhead. |
 
-The recommendation applies only to the tested configurations. An injected controller outage is a valid test condition. A failed experiment, a missed service target and insufficient data are distinct outcomes. The portfolio deliverables include the public interactive demo, a reproducible local application, source code and tests, an architecture diagram, a measured comparison report and an explanation of a case where a policy failed.
+The recommendation applies only to the tested configurations. An injected controller outage is a valid test condition. A failed experiment, a missed service target and insufficient data are distinct outcomes. Planned deliverables include the public interactive demo, a reproducible local application, source code and tests, an architecture diagram, a measured comparison report and an explanation of a case where a policy failed.
 
-## Feasibility and completed work
+## Initial feasibility checks
 
 The laptop was inspected and a temporary network test ran successfully. These observations establish component feasibility. They do not constitute an end-to-end benchmark of the proposed platform.
 
@@ -383,7 +366,7 @@ The laptop was inspected and a temporary network test ran successfully. These ob
 
 The inspection found Java 8 on Windows and no JDK in Ubuntu. The proposed development stack uses JDK 21, Maven, CMake and PostgreSQL. These tools and the optional iperf3 utility were absent from the Ubuntu command path. Docker Desktop was installed with its engine stopped. The checks did not install software or change persistent network settings.
 
-The public datasets and related tools were reviewed through their documentation. The feasibility probe used a single TCP connection and two namespaces. The Java service, integrated C++ workers, multi-gateway protocol, observability stack, dataset ingestion and public viewer are proposed components. Scheduler failover, controller outages and comparative QoS outcomes have yet to be tested. No policy has been selected as a winner.
+The initial review covered the documentation for public datasets and related tools. The feasibility probe used a single TCP connection and two namespaces. It established that the laptop could run the basic network experiment. Phase 1 subsequently tested [scheduler failover, controller outages and policy performance](validation.md).
 
 ## Phase 1 completion criteria
 
@@ -391,7 +374,7 @@ The project uses AI-assisted development with no fixed time limit. Phase 1 is co
 
 | Outcome | Evidence of completion |
 | --- | --- |
-| A recruiter can explain the trade-off | A public link opens a matched comparison. Selecting a time interval updates both charts and the associated metrics without local setup. |
+| A visitor can explain the policy trade-off | A public link opens a matched comparison. Selecting a time interval updates both charts and the associated metrics without local setup. |
 | An engineer can reproduce a comparison | Exporting and reimporting a definition yields the same resolved trial matrix with identical input versions. A rerun preserves the original evidence and records environment differences. |
 | Policies are interchangeable | The same workload runs under all three queue disciplines in the single-router study and all three allocation baselines in the gateway study. Changing the policy requires only a configuration change. |
 | An engineer can verify the results | The exported trial metadata identifies the workload, link window and configuration. The viewer and the local report agree on deadline misses and delivered bytes for the same interval. |
